@@ -1,0 +1,1758 @@
+<title>Ninja-Goldsprung</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Nunito:wght@600;800&display=swap">
+<style>
+  /* Layout: one dark dojo night screen, game canvas centered, HUD above, hint below. Deliberately single-theme. */
+  :root {
+    --night: #10162b;
+    --night-2: #1b2547;
+    --jade: #3fbf6a;
+    --gold: #f2c230;
+    --paper: #f4ecd6;
+    --ember: #e8553d;
+    --font-display: "Bungee", "Impact", system-ui, sans-serif;
+    --font-body: "Nunito", system-ui, -apple-system, sans-serif;
+    color-scheme: dark;
+  }
+  html, body { height: 100%; }
+  body {
+    background: radial-gradient(ellipse at 50% 0%, var(--night-2), var(--night) 70%);
+    background-color: var(--night);
+    color: var(--paper);
+    font-family: var(--font-body);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding-inline: 16px;
+    padding-block: 16px;
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  h1 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: clamp(1.4rem, 4.5vw, 2.4rem);
+    margin: 0;
+    letter-spacing: 0.02em;
+    text-wrap: balance;
+    text-align: center;
+    color: var(--gold);
+    text-shadow: 0 3px 0 #7a5a0c;
+  }
+  h1 span { color: var(--jade); text-shadow: 0 3px 0 #1d5a31; }
+  .hud {
+    width: 100%;
+    max-width: 900px;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-weight: 800;
+    font-size: 1.05rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .hud b { font-family: var(--font-display); font-weight: 400; color: var(--gold); }
+  #mute {
+    font: inherit;
+    font-size: .9rem;
+    color: var(--paper);
+    background: var(--night-2);
+    border: 2px solid var(--jade);
+    border-radius: 8px;
+    padding: 2px 12px;
+    cursor: pointer;
+  }
+  #mute:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .stage {
+    width: 100%;
+    max-width: 900px;
+    aspect-ratio: 800 / 320;
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 0 0 3px var(--gold), 0 18px 40px rgba(0,0,0,.5);
+    touch-action: manipulation;
+  }
+  .stage { position: relative; }
+  canvas { display: block; width: 100%; height: 100%; cursor: pointer; }
+  /* Namenseingabe für die Top-5-Liste, liegt unten über dem Spielfeld */
+  #name-form {
+    position: absolute;
+    left: 50%;
+    bottom: 8%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    background: rgba(16,22,43,.92);
+    border: 2px solid var(--gold);
+    border-radius: 12px;
+    font-weight: 800;
+    white-space: nowrap;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  #name-form[hidden] { display: none; }
+  #name-form input {
+    font: inherit;
+    width: 11ch;
+    padding: 4px 8px;
+    color: var(--night);
+    background: var(--paper);
+    border: 0;
+    border-radius: 6px;
+  }
+  #name-form button {
+    font: inherit;
+    color: var(--night);
+    background: var(--gold);
+    border: 0;
+    border-radius: 6px;
+    padding: 4px 12px;
+    cursor: pointer;
+  }
+  #name-form input:focus-visible, #name-form button:focus-visible { outline: 3px solid var(--jade); outline-offset: 2px; }
+  canvas:focus-visible { outline: 3px solid var(--jade); outline-offset: 3px; }
+  .hint { margin: 0; opacity: .85; text-align: center; line-height: 1.9; }
+  kbd {
+    font-family: var(--font-display);
+    font-size: .85em;
+    background: var(--paper);
+    color: var(--night);
+    padding: 2px 10px;
+    border-radius: 6px;
+    box-shadow: 0 3px 0 #b9ad8a;
+  }
+</style>
+
+<h1>Ninja-<span>Goldsprung</span></h1>
+<div class="hud">
+  <div>Übersprungen: <b id="score">0</b></div>
+  <button id="mute" type="button">🔊 Ton an</button>
+  <div>Rekord: <b id="best">0</b></div>
+</div>
+<div class="stage">
+  <canvas id="game" tabindex="0" aria-label="Spielfeld"></canvas>
+  <form id="name-form" hidden>
+    <label for="name-input">Neuer Highscore! Dein Name:</label>
+    <input id="name-input" maxlength="12" autocomplete="off" spellcheck="false">
+    <button type="submit">Eintragen</button>
+  </form>
+</div>
+<p class="hint"><kbd>Leertaste</kbd> oder <kbd>↑</kbd> springen, lange drücken = höher, nochmal drücken = noch höher!<br>
+Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vom Dach, 5 Schlangen = Schild. Ton an/aus: <kbd>M</kbd></p>
+
+<script>
+(() => {
+  const W = 800, H = 320, GROUND = 272;
+  const GRAVITY = 2300, JUMP_V = -840, JUMP_CUT = 0.45;
+  const JUMP_TOP = 110;         // höher geht ein einfacher Sprung nie, auch nicht vom Dach aus
+  const LONG_PRESS = 0.12;      // so viele Sekunden drücken, dann zischt der Sprung, sonst macht er plop
+  const DOUBLE_JUMP_TOP = 76;   // so hoch (y der Füße) trägt der Doppelsprung, ohne oben aus dem Bild zu fliegen
+  const FLIP_SPEED = Math.PI * 2 / 0.7;
+  const START_SPEED = 330, MAX_SPEED = 720, SPEED_UP = 9;
+  const NINJA_X = 120, SPAWN_X = W + 40;
+  // Zweite Ebene. y wächst nach unten: kleinere Zahl = weiter oben
+  const LEVEL2_FROM = 50;       // ab so vielen Punkten
+  const PLATFORM_Y = 180, PLATFORM_TILE = 64;
+  const SNAKE_LOW = 146, SNAKE_HIGH = 90;   // unten: drüberspringen, oben: nicht springen
+  const SNAKE_GROUND = 238;     // ab GROUND_SNAKES_FROM fliegen manche Schlangen knapp über dem Boden
+  const GROUND_SNAKES_FROM = 150;
+  const GROUND_GAP = 1.0;       // so viele Sekunden liegen mindestens zwischen Boden-Schlange und Haufen
+  const SNAKE_WAIT = 1.5;       // so lange wartet eine Schlange auf Platz in ihrer Bahn, dann nimmt sie eine andere
+  const ROOF_SHRINK_FROM = 100, ROOF_SHRINK_TO = 200;   // dazwischen werden die Dächer immer kürzer
+  const SNAKE_CHANCE = 0.65, SNAKE_PACE = 1.3, FAIR_GAP = 0.7;
+  const SNAKE_MAX = 780;         // schneller fliegen Schlangen nie, damit man bei hohem Tempo noch reagieren kann
+  const LAVA_SNAKE_PACE = 1.5, LAVA_SNAKE_MAX = 880;   // in der Lava-Welt sind die Schlangen schneller
+  const BIG_SNAKE = 4 / 3;      // ab NIGHT_FROM sind die Schlangen rot und so viel größer
+  const LEVEL2_SPEED = 480, BRAKE = 300;    // beim Start der zweiten Ebene wird das Spiel erst wieder langsamer
+  const DROP_SPEED = 500;       // so schnell geht es mit Pfeil runter nach unten
+  const STRIKE_SECONDS = 0.35, STRIKE_PAUSE = 0.2, STRIKE_REACH = 110;   // Schwerthieb: Dauer, Sperre bis zum nächsten Hieb, Reichweite
+  const SNAKE_CELLS = 17;
+  const TIP_SECONDS = 5;
+  const NIGHT_FROM = 100;       // ab so vielen Punkten: Gruselnacht und Meister-Kostüm mit Schwertern
+  const LAVA_FROM = 200;        // ab so vielen Punkten: Lava-Welt
+  const LIVES = 3, LIFE_PENALTY = 20;       // ein Treffer kostet ein Leben und so viele Punkte
+  const RESPAWN_PACE = 0.75;    // nach einem Treffer geht es mit drei Vierteln des Tempos weiter
+  const SHIELD_SNAKES = 5;      // so viele zerhauene Schlangen geben ein Schutzschild
+  const SHIELD_SAFE = 1.5;      // so viele Sekunden ist man nach dem Schild-Treffer unverwundbar
+  const BEST_KEY = 'ninja-goldsprung-best';
+
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('score');
+  const bestEl = document.getElementById('best');
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  function loadBest() {
+    try { return Number(localStorage.getItem(BEST_KEY)) || 0; } catch { return 0; }
+  }
+  function saveBest(v) {
+    try { localStorage.setItem(BEST_KEY, String(v)); } catch { /* storage unavailable */ }
+  }
+
+  let best = loadBest();
+  bestEl.textContent = best;
+
+  // ---------- Top 5: Namen und Punkte, gespeichert im Browser ----------
+  const TOP_KEY = 'ninja-goldsprung-top5';
+  const TOP_SIZE = 5, NAME_MAX = 12;
+  const cleanName = name => String(name).replace(/\s+/g, ' ').trim().slice(0, NAME_MAX) || 'Ninja';
+  function loadTop() {
+    try {
+      const list = JSON.parse(localStorage.getItem(TOP_KEY) || '[]');
+      if (!Array.isArray(list)) return [];
+      return list
+        .filter(e => e && Number.isFinite(e.score) && e.score > 0)
+        .map(e => ({ name: cleanName(e.name), score: Math.floor(e.score) }))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, TOP_SIZE);
+    } catch (err) {
+      console.warn('Top 5 nicht lesbar:', err);
+      return [];
+    }
+  }
+  function saveTop(list) {
+    try { localStorage.setItem(TOP_KEY, JSON.stringify(list)); } catch (err) { console.warn('Top 5 nicht gespeichert:', err); }
+  }
+  let topList = loadTop();
+  const makesTop = score => score > 0 && (topList.length < TOP_SIZE || score > topList[topList.length - 1].score);
+  // Fügt einen Eintrag ein und gibt seinen Platz zurück (0 = erster)
+  function addToTop(name, score) {
+    const entry = { name: cleanName(name), score };
+    topList = [...topList, entry].sort((a, b) => b.score - a.score).slice(0, TOP_SIZE);
+    saveTop(topList);
+    return topList.indexOf(entry);
+  }
+
+  // ---------- Pixel-Hintergrund: kleine Bilder, die PX-fach vergrößert werden ----------
+  const PX = 4, SKY_W = W / PX, SKY_H = GROUND / PX;
+  const SKY_BANDS = ['#1d1747', '#2a1d5c', '#3d2670', '#5a3184', '#80408f', '#ab5590', '#d4708a', '#f0957f', '#f9ba84'];
+  const MOUNTAINS = [[18, 34, 30], [62, 46, 36], [104, 30, 26], [146, 42, 34], [184, 26, 24]];  // [Mitte, Höhe, halbe Breite]
+
+  // haze: Farbschleier, der eine Ebene weiter weg wirken lässt
+  function makeLayer(w, h, paint, haze) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    paint((color, x, y, pw = 1, ph = 1) => { g.fillStyle = color; g.fillRect(Math.round(x), Math.round(y), pw, ph); });
+    if (haze) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = haze; g.fillRect(0, 0, w, h); }
+    return c;
+  }
+  function pixelDisc(px, color, cx, cy, r) {
+    for (let y = -r; y <= r; y++) {
+      const half = Math.round(Math.sqrt(r * r + r * .6 - y * y));
+      px(color, cx - half, cy + y, half * 2 + 1);
+    }
+  }
+  function paintSkyBands(px, colors) {
+    const band = SKY_H / colors.length;
+    colors.forEach((color, i) => {
+      const y = Math.round(i * band);
+      px(color, 0, y, SKY_W, Math.ceil(band) + 1);
+      // Schachbrettmuster als weicher Übergang, typisch Pixel-Grafik
+      if (i) for (let x = 0; x < SKY_W; x += 2) { px(color, x, y - 1); px(color, x + 1, y - 2 + (x % 4 ? 0 : 1)); }
+    });
+  }
+  const skyLayer = makeLayer(SKY_W, SKY_H, px => {
+    paintSkyBands(px, SKY_BANDS);
+    pixelDisc(px, '#ffe9b8', 160, 21, 13);
+    [[154, 16, 4], [164, 25, 3], [165, 15, 2]].forEach(([x, y, r]) => pixelDisc(px, '#f3cf95', x, y, r));
+  });
+  function paintMountains(px, { rock, snow, mist }) {
+    for (let x = 0; x < SKY_W; x++) {
+      const heights = MOUNTAINS.map(([mx, h, half]) => {
+        const d = Math.abs(x - mx), dist = Math.min(d, SKY_W - d);
+        return h * (1 - dist / half);
+      });
+      const h = Math.max(12, Math.round(Math.max(...heights) / 2) * 2), top = SKY_H - h;
+      px(rock, x, top, 1, h);
+      if (snow && h > 30) px(snow, x, top, 1, Math.min(h - 28, 6) + (x % 3));
+      px(mist, x, SKY_H - 10 - (x % 4 < 2 ? 1 : 0), 1, 12);   // Nebel am Fuß der Berge
+    }
+  }
+  const mountainLayer = makeLayer(SKY_W, SKY_H, px => paintMountains(px, { rock: '#7c66b4', snow: '#efe6ff', mist: '#9583c8' }));
+
+  function paintPagoda(px, cx, base, floors) {
+    for (let k = 0; k < floors; k++) {
+      const half = 15 - k * 3, y = base - k * 10;
+      px('#b8403c', cx - half + 4, y - 7, half * 2 - 8, 7);
+      for (let x = cx - half + 4; x < cx + half - 4; x += 4) px('#7d2730', x, y - 7, 1, 7);
+      px('#ffd75e', cx - 1, y - 5, 3, k ? 3 : 5);
+      px('#f2c230', cx - half, y - 8, half * 2);
+      px('#23455c', cx - half - 1, y - 9, half * 2 + 2);
+      px('#2f6079', cx - half + 2, y - 10, half * 2 - 4);
+      [cx - half - 2, cx + half + 1].forEach(x => px('#23455c', x, y - 10));   // hochgebogene Dachspitzen
+    }
+    px('#f2c230', cx, base - floors * 10 - 4, 1, 5);
+  }
+  function paintGate(px, x, base) {
+    px('#c8403a', x + 3, base - 18, 2, 18); px('#c8403a', x + 19, base - 18, 2, 18);
+    px('#c8403a', x + 1, base - 14, 22, 2);
+    px('#8f2a30', x, base - 19, 24, 2); px('#23263a', x - 1, base - 20, 26); px('#23263a', x - 2, base - 21, 2); px('#23263a', x + 24, base - 21, 2);
+  }
+  function paintBamboo(px, x, base) {
+    [[0, 30], [4, 38], [9, 26]].forEach(([dx, h]) => {
+      px('#4f9a5b', x + dx, base - h, 2, h);
+      for (let y = base - h + 5; y < base; y += 7) px('#2f6e45', x + dx, y, 2);
+      px('#6cbf6a', x + dx + 2, base - h + 3, 4); px('#6cbf6a', x + dx - 3, base - h + 7, 3); px('#6cbf6a', x + dx + 2, base - h + 12, 3);
+    });
+  }
+  const TEMPLE_W = 280;
+  const templeLayer = makeLayer(TEMPLE_W, SKY_H, px => {
+    // Kloster auf einem Felsen, mit Treppe
+    for (let i = 0; i < 14; i++) px(i % 4 ? '#62518f' : '#73619f', 44 - i, SKY_H - 14 + i, 44 + i * 2);
+    for (let i = 0; i < 7; i++) px('#cbbfe0', 62 - (i % 2), SKY_H - 14 + i * 2, 8);
+    paintPagoda(px, 66, SKY_H - 14, 4);
+    paintGate(px, 112, SKY_H);
+    paintBamboo(px, 154, SKY_H);
+    paintPagoda(px, 206, SKY_H, 3);
+    paintBamboo(px, 246, SKY_H);
+  }, 'rgba(125,102,180,.38)');
+  const GROUND_W = 32, GROUND_H = (H - GROUND) / PX;
+  function paintGround(px, { base, edge, rim, light, dark }) {
+    px(base, 0, 0, GROUND_W, GROUND_H);
+    px(edge, 0, 0, GROUND_W); px(rim, 0, 1, GROUND_W);
+    for (let row = 0; row < 3; row++) {
+      for (let x = 0; x < GROUND_W; x += 16) {
+        const sx = (x + row * 8) % GROUND_W;
+        px(light, sx, 3 + row * 4, 15); px(dark, sx, 4 + row * 4, 15, 2);
+      }
+    }
+  }
+  const groundLayer = makeLayer(GROUND_W, GROUND_H, px => paintGround(px, { base: '#4a3a5e', edge: '#e0b45c', rim: '#9a6a3c', light: '#665380', dark: '#594872' }));
+  const DUSK = { sky: skyLayer, mountains: mountainLayer, scenery: templeLayer, ground: groundLayer };
+
+  // ---------- Gruselnacht: Hintergrund ab NIGHT_FROM Punkten ----------
+  const NIGHT_SKY = ['#06070f', '#0a0d1c', '#10152a', '#181f38', '#222c48', '#2e3b58', '#3d4d69', '#50627b', '#667a8d'];
+
+  function paintDeadTree(px, x, base) {
+    const c = '#141826';
+    px(c, x, base - 26, 3, 26); px(c, x - 1, base - 3, 5, 3);
+    // Äste als Treppen: [Startversatz, Höhe, Richtung, Länge]
+    [[0, 18, -1, 9], [2, 22, 1, 10], [0, 26, -1, 6], [2, 14, 1, 6], [1, 27, 1, 5]].forEach(([dx, h, dir, len]) => {
+      for (let i = 0; i < len; i++) px(c, x + dx + i * dir, base - h - Math.floor(i * .7), 1, 2);
+      px(c, x + dx + (len - 2) * dir, base - h - Math.floor(len * .7) - 3, 1, 4);
+    });
+  }
+  function paintGrave(px, x, base, cross) {
+    if (cross) { px('#39435a', x + 2, base - 11, 2, 11); px('#39435a', x, base - 8, 6, 2); return; }
+    px('#39435a', x, base - 7, 7, 7); px('#39435a', x + 1, base - 8, 5); px('#505d76', x, base - 7, 1, 7);
+    px('#1c2233', x + 2, base - 5, 3); px('#1c2233', x + 3, base - 6, 1, 4);
+  }
+  function paintHauntedPagoda(px, cx, base, floors) {
+    for (let k = 0; k < floors; k++) {
+      const half = 15 - k * 3, y = base - k * 10, lean = k;       // steht schief
+      px('#252b40', cx - half + 4 + lean, y - 7, half * 2 - 8, 7);
+      px('#a6f04a', cx - 4 + lean, y - 5, 2, 2); px('#a6f04a', cx + 2 + lean, y - 5, 2, 2);   // leuchtende Fenster wie Augen
+      px('#11141f', cx - half - 1 + lean, y - 9, half * 2 + 2, 2); px('#191e2d', cx - half + 2 + lean, y - 10, half * 2 - 4);
+      px('#667a8d', cx - half + 5 + lean, y - 8, 2);               // Loch im Dach
+      [cx - half - 2, cx + half + 1].forEach(x => px('#11141f', x + lean, y - 11, 1, 2));
+    }
+    px('#11141f', cx + floors, base - floors * 10 - 5, 1, 6);
+  }
+  function paintPumpkin(px, x, base) {
+    px('#d9701e', x, base - 5, 8, 5); px('#d9701e', x + 1, base - 6, 6); px('#3d6b2c', x + 3, base - 8, 2, 2);
+    px('#ffe76a', x + 1, base - 4, 2); px('#ffe76a', x + 5, base - 4, 2); px('#ffe76a', x + 2, base - 2, 4);
+  }
+
+  const NIGHT = {
+    sky: makeLayer(SKY_W, SKY_H, px => {
+      paintSkyBands(px, NIGHT_SKY);
+      pixelDisc(px, '#d8502f', 160, 24, 15);
+      [[153, 19, 4], [165, 29, 3], [166, 17, 2]].forEach(([x, y, r]) => pixelDisc(px, '#a83524', x, y, r));
+      [[138, 20, 22], [146, 28, 34], [152, 33, 16], [30, 14, 26], [44, 16, 22], [84, 26, 18]].forEach(([x, y, w]) => px('#181f38', x, y, w, 1));
+    }),
+    mountains: makeLayer(SKY_W, SKY_H, px => paintMountains(px, { rock: '#2a3450', snow: null, mist: '#647b8c' })),
+    scenery: makeLayer(TEMPLE_W, SKY_H, px => {
+      paintDeadTree(px, 18, SKY_H);
+      [[34, 0], [46, 1], [57, 0]].forEach(([x, cross]) => paintGrave(px, x, SKY_H, cross));
+      paintHauntedPagoda(px, 92, SKY_H, 4);
+      paintPumpkin(px, 116, SKY_H);
+      paintDeadTree(px, 142, SKY_H);
+      [[158, 1], [170, 0]].forEach(([x, cross]) => paintGrave(px, x, SKY_H, cross));
+      paintHauntedPagoda(px, 206, SKY_H, 3);
+      paintPumpkin(px, 232, SKY_H);
+      paintGrave(px, 250, SKY_H, 1);
+    }, 'rgba(100,123,140,.22)'),
+    ground: makeLayer(GROUND_W, GROUND_H, px => {
+      paintGround(px, { base: '#171a26', edge: '#7fae4a', rim: '#3f5a2c', light: '#2d3346', dark: '#242a3b' });
+      px('#cfd3c4', 5, 8, 5); px('#cfd3c4', 4, 7, 1, 3); px('#cfd3c4', 10, 7, 1, 3);   // Knochen
+    }),
+  };
+
+  // ---------- Lava-Welt: Hintergrund ab LAVA_FROM Punkten ----------
+  const LAVA_SKY = ['#120405', '#1e0707', '#2c0a08', '#3d0f0a', '#55160c', '#70200e', '#8f2e10', '#b04314', '#d0621c'];
+  function paintVolcano(px, cx, base, h, half) {
+    for (let y = 0; y < h; y++) {
+      const w = Math.round(4 + (half - 4) * y / h);
+      px(y % 5 ? '#5a2c22' : '#673429', cx - w, base - h + y, w * 2);
+      px('#3a1a15', cx - w, base - h + y, Math.max(2, Math.round(w * .5)));      // Schattenseite
+    }
+    px('#ff8a1e', cx - 3, base - h, 6); px('#ffd45a', cx - 1, base - h, 2);       // glühender Krater
+    // Lavaströme laufen den Hang hinunter
+    [[-2, 1], [2, -1]].forEach(([start, dir]) => {
+      for (let y = 1; y < h; y++) px(y % 3 ? '#e8501a' : '#ff9a2a', cx + start + Math.round(dir * y * .35), base - h + y, 1, 1);
+    });
+  }
+  function paintRockSpike(px, x, base, h) {
+    for (let y = 0; y < h; y++) px('#1a0d0c', x + Math.round(y * .2), base - h + y, Math.max(1, Math.round(y * .5)));
+    px('#4a2620', x, base - h, 1, 2);
+  }
+  function paintLavaFall(px, x, top, base) {
+    // Felsklippe, von deren Kante die Lava herunterfällt
+    for (let y = top - 2; y < base; y++) px(y % 4 ? '#5a2c22' : '#673429', x - 14, y, 14 - Math.max(0, Math.round((y - top) * .15)));
+    px('#3a1a15', x - 14, top - 2, 4, base - top + 2);
+    px('#ff8a1e', x - 8, top - 2, 11, 2);
+    for (let y = top; y < base; y++) px((y + x) % 4 ? '#ff6a1a' : '#ffc44a', x, y, 3);
+    px('#ff8a1e', x - 3, base - 2, 9, 2); px('#ffd45a', x - 1, base - 2, 5);
+  }
+  function paintBurntGate(px, x, base) {
+    px('#2b1512', x + 3, base - 18, 2, 18); px('#2b1512', x + 19, base - 18, 2, 18);
+    px('#2b1512', x + 1, base - 14, 22, 2);
+    px('#140908', x, base - 19, 24, 2); px('#140908', x - 2, base - 21, 2); px('#140908', x + 24, base - 21, 2);
+    px('#ff6a1a', x + 4, base - 6, 1, 2); px('#ff6a1a', x + 20, base - 10, 1, 2);   // Glut im Holz
+  }
+  const LAVA = {
+    sky: makeLayer(SKY_W, SKY_H, px => {
+      paintSkyBands(px, LAVA_SKY);
+      pixelDisc(px, '#ff9a2a', 160, 22, 12);
+      pixelDisc(px, '#ffd45a', 160, 22, 7);
+      [[20, 12, 40], [70, 18, 30], [120, 9, 34], [140, 26, 44], [30, 30, 24]].forEach(([x, y, w]) => { px('#140606', x, y, w, 2); px('#140606', x + 4, y - 1, w - 10); });   // Aschewolken
+    }),
+    mountains: makeLayer(SKY_W, SKY_H, px => paintMountains(px, { rock: '#3a1d18', snow: '#e8501a', mist: '#8f2e10' })),
+    scenery: makeLayer(TEMPLE_W, SKY_H, px => {
+      paintVolcano(px, 50, SKY_H, 40, 34);
+      paintRockSpike(px, 100, SKY_H, 16);
+      paintBurntGate(px, 120, SKY_H);
+      paintLavaFall(px, 166, SKY_H - 30, SKY_H);
+      paintVolcano(px, 220, SKY_H, 28, 24);
+      paintRockSpike(px, 256, SKY_H, 12);
+      paintRockSpike(px, 262, SKY_H, 8);
+    }, 'rgba(140,40,12,.2)'),
+    ground: makeLayer(GROUND_W, GROUND_H, px => {
+      paintGround(px, { base: '#1d1214', edge: '#ff7a1a', rim: '#a3300f', light: '#2e1d1f', dark: '#26181a' });
+      px('#e8501a', 6, 6, 3); px('#e8501a', 8, 7, 4); px('#ffb03a', 9, 7, 1);       // glühende Risse
+      px('#e8501a', 22, 10, 4); px('#e8501a', 25, 11, 2);
+    }),
+  };
+  // Glutfunken steigen auf und flackern
+  function drawLavaLife(alpha) {
+    for (let e = 0; e < 14; e++) {
+      const rise = (state.t * (6 + e % 5) + e * 13) % (SKY_H + 10);
+      const x = (e * 37 + Math.sin(state.t * 1.5 + e) * 3 - state.dist * .05) % SKY_W;
+      ctx.globalAlpha = alpha * (.5 + .5 * Math.sin(state.t * 8 + e));
+      drawPixel(e % 3 ? '#ff8a1e' : '#ffd45a', x < 0 ? x + SKY_W : x, SKY_H - rise);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Fledermäuse flattern durch den Himmel, Nebel zieht am Boden entlang
+  function drawNightLife(alpha) {
+    ctx.globalAlpha = alpha;
+    for (let b = 0; b < 5; b++) {
+      const x = SKY_W + 10 - (state.t * (11 + b * 3) + b * 47) % (SKY_W + 30);
+      const y = 20 + b * 4 + Math.sin(state.t * 2 + b * 2) * 4, up = Math.sin(state.t * 14 + b) > 0 ? -1 : 1;
+      drawPixel('#05060c', x, y, 2, 2); drawPixel('#05060c', x - 2, y + (up < 0 ? -1 : 0), 2); drawPixel('#05060c', x + 2, y + (up < 0 ? -1 : 0), 2);
+      drawPixel('#05060c', x - 4, y + up, 2); drawPixel('#05060c', x + 4, y + up, 2);
+    }
+    ctx.globalAlpha = alpha * .3;
+    for (let f = 0; f < 6; f++) {
+      const w = 44 + f * 7, x = (f * 53 - state.dist * .1 - state.t * (3 + f)) % (SKY_W + w);
+      drawPixel('#b9cbd2', x < -w ? x + SKY_W + w : x, SKY_H - 4 - f * 2, w, 2);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  const stars = Array.from({ length: 45 }, () => ({ x: Math.random() * SKY_W, y: Math.random() * 34, t: Math.random() * 6 }));
+
+  function drawTiled(layer, offset, y) {
+    const w = layer.width * PX;
+    ctx.imageSmoothingEnabled = false;
+    for (let x = -Math.round(offset % w); x < W; x += w) ctx.drawImage(layer, x, y, w, layer.height * PX);
+  }
+  function drawPixel(color, x, y, w = 1, h = 1) {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(x) * PX, Math.round(y) * PX, w * PX, h * PX);
+  }
+
+  function drawWorld(world, alpha, starlight) {
+    ctx.globalAlpha = alpha;
+    drawTiled(world.sky, 0, 0);
+    stars.forEach(s => {
+      ctx.globalAlpha = alpha * starlight * (.5 + .5 * Math.sin(state.t * 2 + s.t));
+      drawPixel('#fff3d0', s.x, s.y);
+    });
+    ctx.globalAlpha = alpha;
+    drawTiled(world.mountains, state.dist * 0.08, 0);
+    drawTiled(world.scenery, state.dist * 0.3, 0);
+    drawTiled(world.ground, state.dist, GROUND);
+    ctx.globalAlpha = 1;
+  }
+  // state.night wandert von 0 (Abend) nach 1 (Nacht), dazwischen wird überblendet
+  // state.lava legt die Lava-Welt genauso darüber
+  function drawBackground() {
+    if (state.lava < 1) {
+      if (state.night < 1) drawWorld(DUSK, 1, 1);
+      if (state.night > 0) { drawWorld(NIGHT, state.night, .5); drawNightLife(state.night); }
+    }
+    if (state.lava > 0) { drawWorld(LAVA, state.lava, 0); drawLavaLife(state.lava); }
+  }
+
+  // Anzugfarben: ab "from" Punkten trägt der Ninja diese Farbe. Alle SUIT_ROUND Punkte geht es von vorne los
+  const SUITS = [
+    { from: 0,  gi: '#f1f4fa', giDark: '#aebbd0', spark: 'rgba(255,255,255,', edge: '#14161f' },
+    // Schwarz: eigene Farben für hinteres Bein und Stiefel, sonst verschwimmen die Beine zu einem Klumpen
+    { from: 20, gi: '#2b2e3b', giDark: '#12141c', spark: 'rgba(40,42,56,', edge: '#9aa8c4', backLeg: '#3f4559', boot: '#5a6380', sole: '#1b1d27' },
+    { from: 40, gi: '#dd2f2a', giDark: '#931b1d', spark: 'rgba(232,60,50,', edge: '#14161f' },
+    { from: 60, gi: '#1f78f2', giDark: '#114a9e', spark: 'rgba(70,150,255,', edge: '#14161f' },
+    { from: 80, gi: '#2f9e55', giDark: '#1f7a40', spark: 'rgba(63,191,106,', edge: '#14161f' },
+  ];
+  const SUIT_ROUND = 100;
+  const suitFor = score => SUITS.filter(s => score % SUIT_ROUND >= s.from).pop();
+  const hasSword = score => score >= LEVEL2_FROM;
+  const isMaster = score => score >= NIGHT_FROM;
+
+  let state;
+  // carry: was aus dem letzten Leben übernommen wird. Ohne carry beginnt ein neues Spiel
+  function reset(carry = {}) {
+    state = {
+      mode: 'ready',          // ready | run | over
+      t: 0,
+      speed: START_SPEED,
+      dist: 0,
+      score: 0,
+      lives: LIVES,
+      newBest: false,
+      peak: 0,                // höchster Punktestand in diesem Spiel, über alle Leben
+      entering: false,        // Name für die Top 5 wird gerade eingetragen
+      topPlace: -1,           // Platz des neuen Eintrags in der Top 5, -1 = keiner
+      snakesCut: 0,           // zählt bis SHIELD_SNAKES, dann gibt es ein Schild
+      shield: false,
+      safeUntil: 0,
+      dirtyFoot: false,       // reingetreten: der Stiefel ist golden           // bis dahin kann nichts treffen (nach einem Schild-Treffer)
+      note: null,             // kurze Meldung oben: { text, until }
+      nextSpawn: 1.0,
+      poops: [],
+      platforms: [], nextPlatform: 0,
+      snakes: [], nextSnake: Infinity, nextLane: null,
+      overTitle: '',
+      night: 0,               // 0 = Abend, 1 = Gruselnacht
+      lava: 0,                // 0 = keine Lava, 1 = Lava-Welt (liegt über der Nacht)
+      braking: false,
+      tipUntil: 0,
+      bite: null,             // wenn der Drache zubeißt: { at, from }
+      parts: [],
+      shake: 0,
+      overAt: 0,
+      ninja: { x: NINJA_X, y: GROUND, vy: 0, onGround: true, jumped: false, doubled: false, pressTime: null, dropping: false, strikeAt: null, holding: false, phase: 0, flip: 0 },
+      ...carry,
+    };
+    scoreEl.textContent = state.score;
+  }
+  // Zum Testen: ninja-sprung.html?start=50 beginnt jedes neue Spiel mit 50 Punkten
+  const TEST_START = Math.min(999, Math.max(0, parseInt(new URLSearchParams(location.search).get('start'), 10) || 0));
+  function newGame() {
+    if (!TEST_START) return {};
+    return { score: TEST_START, speed: TEST_START >= LEVEL2_FROM ? LEVEL2_SPEED : START_SPEED, night: TEST_START >= NIGHT_FROM ? 1 : 0, lava: TEST_START >= LAVA_FROM ? 1 : 0 };
+  }
+  reset(newGame());
+
+  // ---------- Ton: alles wird live im Browser erzeugt, es gibt keine Audiodateien ----------
+  const MUTE_KEY = 'ninja-goldsprung-stumm';
+  const MUSIC_VOLUME = 0.36, VOICE_VOLUME = 1.6, EFFECT_VOLUME = 0.3;
+  const BPM_START = 116, BPM_MAX = 150;
+  const LOOKAHEAD = 0.15;       // so viele Sekunden im Voraus werden Noten geplant
+  const STEPS_PER_BAR = 16, STEPS_PER_CHORD = 32, STEPS_PER_LOOP = 128;
+
+  // d-Moll, B-Dur, g-Moll, A-Dur: je zwei Takte (Zahlen sind MIDI-Noten)
+  const CHORDS = [
+    { root: 38, notes: [62, 65, 69] },
+    { root: 34, notes: [62, 65, 70] },
+    { root: 31, notes: [62, 67, 70] },
+    { root: 33, notes: [61, 64, 69] },
+  ];
+  // Heldenmelodie: [Schritt, Note, Länge in Schritten]
+  const MELODY = [
+    [0, 74, 12], [12, 77, 4], [16, 76, 8], [24, 74, 8],
+    [32, 77, 12], [44, 74, 4], [48, 70, 16],
+    [64, 70, 12], [76, 74, 4], [80, 79, 8], [88, 77, 8],
+    [96, 76, 16], [112, 73, 16],
+  ];
+  const BASS_STEPS = [0, 2, 3, 4, 6, 7, 8, 10, 11, 12, 14, 15];
+  const DRUM_STEPS = [0, 6, 10], DRUM_FILL = [0, 6, 10, 12, 14, 15];
+  const ARP = [0, 1, 2, 1, 0, 2, 1, 2];
+  // Dunkle Musik ab NIGHT_FROM: d-Moll, Es-Dur (unheimlich), d-Moll, A mit verminderter Spannung
+  const DARK_CHORDS = [
+    { root: 26, notes: [62, 65, 69] },
+    { root: 27, notes: [63, 67, 70] },
+    { root: 26, notes: [62, 65, 68] },
+    { root: 21, notes: [61, 64, 67] },
+  ];
+  const DARK_MELODY = [
+    [0, 62, 6], [6, 63, 2], [8, 62, 8], [16, 57, 16],
+    [32, 63, 6], [38, 65, 2], [40, 63, 8], [48, 58, 16],
+    [64, 62, 6], [70, 63, 2], [72, 65, 8], [80, 68, 16],
+    [96, 67, 8], [104, 64, 8], [112, 61, 16],
+  ];
+  const DARK_DRUMS = [0, 3, 8], DARK_FILL = [0, 3, 8, 11, 13, 14, 15];
+  // Lava-Musik ab LAVA_FROM: c-Moll mit dem bedrohlichen Des (phrygisch), Kriegstrommeln, Grollen
+  const LAVA_CHORDS = [
+    { root: 24, notes: [60, 63, 67] },
+    { root: 25, notes: [61, 65, 68] },
+    { root: 20, notes: [60, 63, 68] },
+    { root: 19, notes: [59, 62, 67] },
+  ];
+  const LAVA_MELODY = [
+    [0, 60, 4], [4, 61, 4], [8, 60, 8], [16, 55, 16],
+    [32, 61, 4], [36, 63, 4], [40, 61, 8], [48, 56, 16],
+    [64, 60, 4], [68, 63, 4], [72, 65, 8], [80, 63, 16],
+    [96, 62, 8], [104, 61, 8], [112, 59, 16],
+  ];
+  const LAVA_DRUMS = [0, 3, 6, 8, 12], LAVA_FILL = [0, 3, 6, 8, 10, 12, 13, 14, 15];
+
+  // Stimme: f = drei Klangfarben-Frequenzen (Formanten) des Vokals, g = deren Lautstärken,
+  // pitch = Tonhöhe, voice = Stimme, air = Hauch. t in Sekunden.
+  const SHOUT_AU = {
+    length: 0.65, vibrato: 4,
+    points: [
+      { t: 0,    f: [850, 1350, 2700], g: [1, .9, .5],  pitch: 330, voice: 0,   air: 0 },
+      { t: 0.02, f: [880, 1400, 2700], g: [1, .9, .5],  pitch: 430, voice: 1,   air: .1 },
+      { t: 0.22, f: [850, 1300, 2700], g: [1, .9, .5],  pitch: 400, voice: 1,   air: .05 },
+      { t: 0.40, f: [420, 850, 2400],  g: [1, .7, .15], pitch: 310, voice: .9,  air: .03 },
+      { t: 0.65, f: [330, 750, 2300],  g: [1, .5, .1],  pitch: 210, voice: 0,   air: 0 },
+    ],
+  };
+  // Tiefe Drachenstimme. Das rollende R entsteht, weil die Stimme 25-mal pro Sekunde laut und leise wird
+  const SHOUT_GARRRR = {
+    length: 1.3, vibrato: 5,
+    points: [
+      { t: 0,    f: [300, 1500, 2300], g: [1, .7, .4], pitch: 95,  voice: 0,  air: 0 },
+      { t: 0.02, f: [320, 1500, 2300], g: [1, .7, .4], pitch: 100, voice: .7, air: .4 },
+      { t: 0.10, f: [750, 1150, 2400], g: [1, 1, .6],  pitch: 135, voice: 1,  air: .3 },
+      { t: 0.32, f: [720, 1150, 2300], g: [1, 1, .6],  pitch: 125, voice: 1,  air: .25 },
+      ...Array.from({ length: 46 }, (_, i) => ({
+        t: 0.34 + i * 0.02, f: [560, 1200, 1750], g: [1, 1, .8], pitch: 120 - i * .8,
+        voice: (i % 2 ? 1 : .12) * (1 - i / 70), air: i % 2 ? .3 : .04,
+      })),
+      { t: 1.30, f: [500, 1100, 1700], g: [1, .8, .5], pitch: 75,  voice: 0,  air: 0 },
+    ],
+  };
+  const SHOUT_IIIH = {
+    length: 1.3, vibrato: 16,
+    points: [
+      { t: 0,    f: [340, 2600, 3300], g: [.8, 1.6, 1.3], pitch: 360, voice: 0,  air: 0 },
+      { t: 0.04, f: [340, 2600, 3300], g: [.8, 1.6, 1.3], pitch: 400, voice: 1,  air: .03 },
+      { t: 0.35, f: [360, 2700, 3400], g: [.8, 1.6, 1.3], pitch: 560, voice: 1,  air: .03 },
+      { t: 0.95, f: [360, 2700, 3400], g: [.8, 1.6, 1.3], pitch: 520, voice: .9, air: .04 },
+      { t: 1.30, f: [340, 2600, 3300], g: [.8, 1.6, 1.3], pitch: 330, voice: 0,  air: 0 },
+    ],
+  };
+
+  const noteToHz = note => 440 * 2 ** ((note - 69) / 12);
+
+  function createSound() {
+    let ac = null, mixer = null, master = null, noise = null;
+    let music = null;           // laufende Musik: { bus, echo, step, nextTime }
+    let shoutOut = null;
+    let muted = loadMuted();
+
+    function loadMuted() {
+      try { return localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; }
+    }
+
+    // Browser erlauben Ton erst nach einem Tastendruck oder Antippen
+    function unlock() {
+      const AudioCtor = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtor) return;
+      if (!ac) {
+        try { ac = new AudioCtor(); } catch (err) { console.warn('Kein Ton möglich:', err); return; }
+        mixer = ac.createDynamicsCompressor();
+        master = ac.createGain();
+        master.gain.value = muted ? 0 : 1;
+        mixer.connect(master).connect(ac.destination);
+        noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+        noise.getChannelData(0).forEach((_, i, data) => { data[i] = Math.random() * 2 - 1; });
+      }
+      wake();
+    }
+    function wake() {
+      if (ac && ac.state !== 'running') ac.resume().catch(err => console.warn('Ton startet nicht:', err));
+    }
+
+    function toggleMute() {
+      muted = !muted;
+      try { localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch { /* storage unavailable */ }
+      if (master) master.gain.setTargetAtTime(muted ? 0 : 1, ac.currentTime, 0.02);
+      return muted;
+    }
+
+    // ----- Instrumente -----
+    function envelope(time, dur, gain, attack) {
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, time);
+      g.gain.linearRampToValueAtTime(gain, time + attack);
+      g.gain.setValueAtTime(gain, Math.max(time + attack, time + dur * 0.6));
+      g.gain.linearRampToValueAtTime(0.0001, time + dur);
+      return g;
+    }
+    function synth({ type, note, time, dur, gain, attack = 0.005, from, to, detune = [0], out }) {
+      const filter = ac.createBiquadFilter(), env = envelope(time, dur, gain, attack);
+      filter.type = 'lowpass'; filter.Q.value = 3;
+      filter.frequency.setValueAtTime(from, time);
+      filter.frequency.exponentialRampToValueAtTime(to, time + dur);
+      filter.connect(env).connect(out);
+      detune.forEach(cents => {
+        const osc = ac.createOscillator();
+        osc.type = type; osc.frequency.value = noteToHz(note); osc.detune.value = cents;
+        osc.connect(filter); osc.start(time); osc.stop(time + dur + 0.02);
+      });
+    }
+    function drum(time, gain, out) {
+      const osc = ac.createOscillator(), g = ac.createGain();
+      osc.frequency.setValueAtTime(150, time);
+      osc.frequency.exponentialRampToValueAtTime(48, time + 0.12);
+      g.gain.setValueAtTime(gain, time);
+      g.gain.exponentialRampToValueAtTime(0.001, time + 0.38);
+      osc.connect(g).connect(out); osc.start(time); osc.stop(time + 0.4);
+    }
+    function hiss(time, dur, gain, hz, out) {
+      const src = ac.createBufferSource(), filter = ac.createBiquadFilter(), g = ac.createGain();
+      src.buffer = noise; filter.type = 'bandpass'; filter.frequency.value = hz;
+      g.gain.setValueAtTime(gain, time);
+      g.gain.exponentialRampToValueAtTime(0.001, time + dur);
+      src.connect(filter).connect(g).connect(out);
+      src.start(time, Math.random() * 0.5, dur + 0.02);
+    }
+
+    // ----- Musik -----
+    function startMusic() {
+      if (!ac) return;
+      stopMusic(0.05);
+      hushShout();
+      const bus = ac.createGain(), echo = ac.createDelay(1), feedback = ac.createGain();
+      bus.gain.value = MUSIC_VOLUME;
+      echo.delayTime.value = 60 / BPM_START * 0.75;
+      feedback.gain.value = 0.32;
+      echo.connect(feedback).connect(echo);
+      echo.connect(bus); bus.connect(mixer);
+      music = { bus, echo, feedback, step: 0, nextTime: ac.currentTime + 0.05 };
+    }
+    function stopMusic(fade = 0.5) {
+      if (!music) return;
+      const { bus, feedback } = music;
+      music = null;
+      bus.gain.setTargetAtTime(0, ac.currentTime, fade / 4);
+      setTimeout(() => { bus.disconnect(); feedback.disconnect(); }, fade * 1000 + 200);
+    }
+    // Wird bei jedem Bild aufgerufen. excitement: 0 = Start, 1 = Höchsttempo,
+    // world: 'hero' (Abend), 'dark' (Gruselnacht) oder 'lava'
+    const PLAYERS = { hero: playStep, dark: playDarkStep, lava: playLavaStep };
+    function tick(excitement, world) {
+      if (!music || ac.state !== 'running') return;
+      if (music.nextTime < ac.currentTime) music.nextTime = ac.currentTime + 0.02;
+      const stepTime = 60 / (BPM_START + (BPM_MAX - BPM_START) * excitement) / 4;
+      music.echo.delayTime.setTargetAtTime(stepTime * 3, ac.currentTime, 0.1);   // Echo bleibt im Takt
+      while (music.nextTime < ac.currentTime + LOOKAHEAD) {
+        PLAYERS[world](music.step, music.nextTime, stepTime);
+        music.step += 1; music.nextTime += stepTime;
+      }
+    }
+    // Nach und nach kommen Instrumente dazu: ab Takt 2 Glitzertöne, ab 4 Schläge, ab 8 Melodie
+    function playStep(step, time, len) {
+      const bar = Math.floor(step / STEPS_PER_BAR), beat = step % STEPS_PER_BAR;
+      const pos = step % STEPS_PER_LOOP, chord = CHORDS[Math.floor(pos / STEPS_PER_CHORD)];
+      const { bus, echo } = music;
+      if (pos % STEPS_PER_CHORD === 0) {
+        chord.notes.forEach(note => synth({ type: 'sawtooth', note: note - 12, time, dur: len * STEPS_PER_CHORD * .95, gain: .07, attack: .35, from: 500, to: 1500, detune: [-9, 8], out: bus }));
+      }
+      if (BASS_STEPS.includes(beat)) {
+        synth({ type: 'sawtooth', note: chord.root, time, dur: len * .95, gain: beat % 4 ? .2 : .3, from: 900, to: 180, detune: [0, 6], out: bus });
+      }
+      if ((bar % 2 ? DRUM_FILL : DRUM_STEPS).includes(beat)) drum(time, beat ? .5 : .85, bus);
+      if (beat % 4 === 2) hiss(time, .05, .16, 8000, bus);
+      if (bar >= 2) {
+        synth({ type: 'square', note: chord.notes[ARP[step % ARP.length]] + 12, time, dur: len * .9, gain: .045, from: 3200, to: 700, out: beat % 4 ? bus : echo });
+      }
+      if (bar >= 4 && beat % 8 === 4) hiss(time, .16, .4, 1800, bus);
+      if (bar >= 8) {
+        MELODY.filter(([at]) => at === pos).forEach(([, note, steps]) => {
+          synth({ type: 'sawtooth', note, time, dur: steps * len, gain: .12, attack: .04, from: 1100, to: 2400, detune: [-7, 7], out: bus });
+        });
+      }
+    }
+
+    // Glocke: tiefer, hallender Schlag mit schiefen Obertönen
+    function bell(note, time, gain, out) {
+      [1, 2.76, 5.4].forEach((ratio, i) => {
+        const osc = ac.createOscillator(), g = ac.createGain();
+        osc.type = 'sine'; osc.frequency.value = noteToHz(note) * ratio;
+        g.gain.setValueAtTime(gain / (i + 1), time);
+        g.gain.exponentialRampToValueAtTime(0.0001, time + 2.4 / (i + 1));
+        osc.connect(g).connect(out); osc.start(time); osc.stop(time + 2.5);
+      });
+    }
+    // Dunkle Musik: tiefer Bass, dumpfe Trommeln, Glocke und eine leise, klagende Melodie
+    function playDarkStep(step, time, len) {
+      const bar = Math.floor(step / STEPS_PER_BAR), beat = step % STEPS_PER_BAR;
+      const pos = step % STEPS_PER_LOOP, chord = DARK_CHORDS[Math.floor(pos / STEPS_PER_CHORD)];
+      const { bus, echo } = music;
+      if (pos % STEPS_PER_CHORD === 0) {
+        chord.notes.forEach(note => synth({ type: 'sawtooth', note: note - 24, time, dur: len * STEPS_PER_CHORD * .95, gain: .08, attack: .6, from: 300, to: 700, detune: [-14, 12], out: bus }));
+        bell(chord.root + 36, time, .22, echo);
+      }
+      if (beat % 2 === 0) {
+        synth({ type: 'sawtooth', note: chord.root + 12, time, dur: len * 1.8, gain: beat % 8 ? .2 : .32, from: 500, to: 90, detune: [0, 8], out: bus });
+      }
+      if ((bar % 2 ? DARK_FILL : DARK_DRUMS).includes(beat)) drum(time, beat ? .6 : .95, bus);
+      if (beat === 12) hiss(time, .4, .25, 600, bus);
+      // Begleit-Töne eine Oktave über der Melodie und leise, damit sie nicht wie eine zweite Melodie klingen
+      if (bar >= 2 && beat % 2 === 1) {
+        synth({ type: 'triangle', note: chord.notes[ARP[step % ARP.length]] + 12, time, dur: len * .9, gain: .03, from: 1800, to: 600, out: bus });
+      }
+      // Melodie ohne Echo, sonst überlagern sich die Wiederholungen mit den nächsten Tönen
+      if (bar >= 4) {
+        DARK_MELODY.filter(([at]) => at === pos).forEach(([, note, steps]) => {
+          synth({ type: 'square', note, time, dur: steps * len * .95, gain: .08, attack: .06, from: 1000, to: 500, detune: [-6, 6], out: bus });
+        });
+      }
+    }
+
+    // Tiefe Kriegstrommel: dumpfer und länger als drum()
+    function warDrum(time, gain, out) {
+      const osc = ac.createOscillator(), g = ac.createGain();
+      osc.frequency.setValueAtTime(110, time);
+      osc.frequency.exponentialRampToValueAtTime(34, time + 0.25);
+      g.gain.setValueAtTime(gain, time);
+      g.gain.exponentialRampToValueAtTime(0.001, time + 0.6);
+      osc.connect(g).connect(out); osc.start(time); osc.stop(time + 0.62);
+    }
+    // Lava-Musik: Grollen, Kriegstrommeln, schwerer Bass, Gong und eine tiefe, drohende Melodie
+    function playLavaStep(step, time, len) {
+      const bar = Math.floor(step / STEPS_PER_BAR), beat = step % STEPS_PER_BAR;
+      const pos = step % STEPS_PER_LOOP, chord = LAVA_CHORDS[Math.floor(pos / STEPS_PER_CHORD)];
+      const { bus, echo } = music;
+      if (pos % STEPS_PER_CHORD === 0) {
+        chord.notes.forEach(note => synth({ type: 'sawtooth', note: note - 24, time, dur: len * STEPS_PER_CHORD * .95, gain: .09, attack: .8, from: 200, to: 600, detune: [-18, 15], out: bus }));
+        bell(chord.root + 24, time, .3, echo);
+      }
+      if (beat % 8 === 0) hiss(time, .9, .35, 110, bus);       // Grollen der Lava
+      if (beat % 2 === 0) {
+        synth({ type: 'sawtooth', note: chord.root + 12, time, dur: len * 1.6, gain: beat % 4 ? .18 : .3, from: 380, to: 70, detune: [0, 7, -12], out: bus });
+      }
+      if ((bar % 2 ? LAVA_FILL : LAVA_DRUMS).includes(beat)) warDrum(time, beat % 8 ? .7 : 1, bus);
+      if (beat === 4 || beat === 12) hiss(time, .12, .3, 2500, bus);   // Schlag wie Metall
+      if (bar >= 4) {
+        LAVA_MELODY.filter(([at]) => at === pos).forEach(([, note, steps]) => {
+          synth({ type: 'sawtooth', note: note - 12, time, dur: steps * len * .95, gain: .11, attack: .03, from: 900, to: 300, detune: [-8, 8], out: bus });
+        });
+      }
+    }
+
+    // ----- Sprunggeräusche -----
+    function effectOut(time, peak, rise, length) {
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, time);
+      g.gain.linearRampToValueAtTime(peak * EFFECT_VOLUME, time + rise);
+      g.gain.exponentialRampToValueAtTime(0.0001, time + length);
+      g.connect(mixer);
+      return g;
+    }
+    function plop() {
+      if (!ac) return;
+      const time = ac.currentTime, osc = ac.createOscillator();
+      osc.frequency.setValueAtTime(240, time);
+      osc.frequency.exponentialRampToValueAtTime(760, time + 0.07);
+      osc.connect(effectOut(time, 0.65, 0.006, 0.13));
+      osc.start(time); osc.stop(time + 0.14);
+    }
+    // Kling: helle Töne nacheinander, für das Schild
+    function ding(notes) {
+      if (!ac) return;
+      const start = ac.currentTime;
+      notes.forEach((freq, i) => {
+        const time = start + i * 0.08, osc = ac.createOscillator();
+        osc.type = 'triangle'; osc.frequency.setValueAtTime(freq, time);
+        osc.connect(effectOut(time, 0.8, 0.005, 0.3));
+        osc.start(time); osc.stop(time + 0.32);
+      });
+    }
+    function swish() {
+      if (!ac) return;
+      const time = ac.currentTime, src = ac.createBufferSource(), filter = ac.createBiquadFilter();
+      src.buffer = noise; filter.type = 'bandpass'; filter.Q.value = 1.2;
+      filter.frequency.setValueAtTime(1200, time);
+      filter.frequency.exponentialRampToValueAtTime(5200, time + 0.14);
+      filter.frequency.exponentialRampToValueAtTime(1800, time + 0.4);
+      src.connect(filter).connect(effectOut(time, 1.1, 0.09, 0.42));
+      src.start(time, Math.random() * 0.5, 0.44);
+    }
+
+    // ----- Ninja-Stimme -----
+    function hushShout() {
+      if (shoutOut) shoutOut.gain.setTargetAtTime(0, ac.currentTime, 0.02);
+      shoutOut = null;
+    }
+    function ramp(param, points, value) {
+      const now = ac.currentTime;
+      points.forEach((p, i) => (i ? param.linearRampToValueAtTime(value(p), now + p.t) : param.setValueAtTime(value(p), now)));
+    }
+    function shout({ length, vibrato, points, volume = 1 }) {
+      if (!ac) return;
+      hushShout();
+      const end = ac.currentTime + length;
+      const osc = ac.createOscillator(), air = ac.createBufferSource(), wobble = ac.createOscillator();
+      const voiceGain = ac.createGain(), airGain = ac.createGain(), wobbleGain = ac.createGain();
+      shoutOut = ac.createGain(); shoutOut.gain.value = VOICE_VOLUME * volume; shoutOut.connect(mixer);
+      osc.type = 'sawtooth'; air.buffer = noise; air.loop = true;
+      wobble.frequency.value = 7; wobbleGain.gain.value = vibrato;
+      wobble.connect(wobbleGain).connect(osc.frequency);
+      ramp(osc.frequency, points, p => p.pitch);
+      ramp(voiceGain.gain, points, p => p.voice);
+      ramp(airGain.gain, points, p => p.air);
+      osc.connect(voiceGain); air.connect(airGain);
+      [4, 6, 8].forEach((q, i) => {
+        const formant = ac.createBiquadFilter(), g = ac.createGain();
+        formant.type = 'bandpass'; formant.Q.value = q;
+        ramp(formant.frequency, points, p => p.f[i]);
+        ramp(g.gain, points, p => p.g[i]);
+        voiceGain.connect(formant); airGain.connect(formant);
+        formant.connect(g).connect(shoutOut);
+      });
+      [osc, air, wobble].forEach(node => { node.start(); node.stop(end); });
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (!ac) return;
+      if (document.hidden) ac.suspend().catch(err => console.warn('Ton pausiert nicht:', err));
+      else wake();
+    });
+
+    return {
+      unlock, startMusic, stopMusic, tick, toggleMute,
+      isMuted: () => muted,
+      plop, swish,
+      shieldOn: () => ding([660, 880, 1320]),
+      shieldOff: () => ding([880, 520]),
+      iiih: () => shout(SHOUT_IIIH),
+      au: () => shout(SHOUT_AU),
+      garrrr: () => shout(SHOUT_GARRRR),
+    };
+  }
+
+  const sound = createSound();
+  const muteEl = document.getElementById('mute');
+  function showMute() {
+    muteEl.textContent = sound.isMuted() ? '🔇 Ton aus' : '🔊 Ton an';
+  }
+  function toggleMute() { sound.toggleMute(); showMute(); }
+  showMute();
+  muteEl.addEventListener('click', () => { toggleMute(); canvas.focus(); });
+  const typing = e => e.target instanceof HTMLInputElement;
+  window.addEventListener('keydown', e => {
+    if (typing(e)) return;
+    if (e.key.toLowerCase() === 'm' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) toggleMute();
+  });
+
+  // Input
+  // Tempo für einen Sprung, der höchstens bis "top" reicht
+  const jumpSpeed = (y, top) => Math.max(JUMP_V, -Math.sqrt(2 * GRAVITY * Math.max(0, y - top)));
+
+  const scoreAfterHit = () => Math.max(0, state.score - LIFE_PENALTY);
+  // Haufen, Dächer und Schlangen verschwinden, damit man nicht sofort wieder getroffen wird
+  function nextLife() {
+    const { t, dist, night, lava, lives, newBest, peak, speed, snakesCut, shield } = state;
+    return { t, dist, night, lava, lives, newBest, peak, snakesCut, shield, score: scoreAfterHit(), speed: Math.max(START_SPEED, speed * RESPAWN_PACE) };
+  }
+
+  function press() {
+    sound.unlock();
+    if (state.mode === 'ready') { state.mode = 'run'; sound.startMusic(); }
+    if (state.mode === 'over') {
+      if (!state.entering && state.t - state.overAt > 0.5) {
+        reset(state.lives > 0 ? nextLife() : newGame());
+        state.mode = 'run'; sound.startMusic();
+      }
+      return;
+    }
+    const n = state.ninja;
+    n.holding = true;
+    if (n.onGround) {
+      n.vy = jumpSpeed(n.y, JUMP_TOP); n.onGround = false; n.jumped = true;
+      dust(n.x, n.y, 8);
+      n.pressTime = 0;          // Geräusch steht noch nicht fest: plop oder zischen
+    } else if (!n.doubled) {
+      n.doubled = true; n.jumped = true; n.dropping = false;
+      n.vy = jumpSpeed(n.y, DOUBLE_JUMP_TOP);
+      dust(n.x, n.y, 12);
+      n.pressTime = null;
+      sound.swish();            // Doppelsprung: zischt wie der Schwerthieb, ohne Ruf
+    }
+  }
+  function release() {
+    sound.unlock();           // Handys erlauben Ton erst beim Loslassen
+    const n = state.ninja;
+    n.holding = false;
+    if (n.pressTime !== null && state.mode === 'run') sound.plop();
+    n.pressTime = null;
+    if (n.vy < 0 && !n.doubled) n.vy *= JUMP_CUT;   // der Doppelsprung geht immer ganz hoch
+  }
+  // Pfeil runter: durch das Dach nach unten, in der Luft schneller landen
+  function drop() {
+    const n = state.ninja;
+    if (state.mode !== 'run' || n.y >= GROUND) return;
+    n.dropping = true; n.onGround = false; n.pressTime = null;
+    n.vy = Math.max(n.vy, DROP_SPEED);
+  }
+  // Pfeil rechts: Schwerthieb, sobald der Ninja ein Schwert hat
+  function strike() {
+    const n = state.ninja;
+    if (state.mode !== 'run' || !hasSword(state.score)) return;
+    if (n.strikeAt !== null && state.t - n.strikeAt < STRIKE_PAUSE) return;
+    n.strikeAt = state.t;
+    sound.swish();
+  }
+  window.addEventListener('keydown', e => {
+    const action = { ArrowDown: drop, ArrowRight: strike }[e.code];
+    if (!action || typing(e)) return;
+    e.preventDefault();
+    if (!e.repeat) action();
+  });
+  window.addEventListener('keydown', e => {
+    if (typing(e)) return;
+    if (e.code === 'Space' || e.code === 'ArrowUp') {
+      e.preventDefault();
+      if (!e.repeat) press();
+    }
+  });
+  window.addEventListener('keyup', e => {
+    if (typing(e)) return;
+    if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); release(); }
+  });
+  canvas.addEventListener('pointerdown', e => { e.preventDefault(); canvas.focus(); press(); });
+  window.addEventListener('pointerup', release);
+
+  function dust(x, y, count) {
+    for (let i = 0; i < count; i++) {
+      state.parts.push({ x, y, vx: (Math.random() - .5) * 160 - 60, vy: -Math.random() * 120, life: .5, max: .5, color: 'rgba(230,220,190,', r: 3 + Math.random() * 3 });
+    }
+  }
+  function sparkleBurst(x, y, color = 'rgba(242,194,48,', count = 14) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2, s = 80 + Math.random() * 200;
+      state.parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: .7, max: .7, color, r: 2 + Math.random() * 3 });
+    }
+  }
+
+  function spawnPoop() {
+    const size = 34 + Math.random() * 18;
+    state.poops.push({ x: SPAWN_X, size, passed: false, tw: Math.random() * 6 });
+    // sometimes a twin pile right behind
+    if (state.speed > 420 && Math.random() < 0.25) {
+      state.poops.push({ x: SPAWN_X + size * 0.95, size: size * 0.8, passed: false, tw: Math.random() * 6, twin: true });
+    }
+    const airTime = 2 * -JUMP_V / GRAVITY;
+    const minGap = state.speed * airTime * 1.05;
+    state.nextSpawn = (minGap + Math.random() * state.speed * 1.1) / state.speed;
+  }
+
+  // ---------- Zweite Ebene: unterbrochene Dächer und fliegende Schlangen ----------
+  // Sekunden, bis etwas beim Ninja ankommt
+  const arrival = (x, speed) => (x - NINJA_X) / speed;
+  const snakeSpeed = () => {
+    const lava = state.score >= LAVA_FROM;
+    const pace = lava ? LAVA_SNAKE_PACE : SNAKE_PACE, max = lava ? LAVA_SNAKE_MAX : SNAKE_MAX;
+    return Math.min(state.speed * pace, Math.max(state.speed, max));
+  };
+
+  // 0 bis ROOF_SHRINK_FROM, dann steigt er bis 1 bei ROOF_SHRINK_TO
+  const roofShrink = () => Math.min(1, Math.max(0, (state.score - ROOF_SHRINK_FROM) / (ROOF_SHRINK_TO - ROOF_SHRINK_FROM)));
+  function spawnPlatform() {
+    const k = roofShrink();
+    const length = (1.2 + Math.random()) * (1 - k * .6);            // Sekunden auf dem Dach: kürzer ab 100
+    const w = Math.max(2, Math.round(length * state.speed / PLATFORM_TILE)) * PLATFORM_TILE;
+    const seconds = w / state.speed;
+    state.platforms = [...state.platforms, { x: SPAWN_X, w }];
+    state.nextPlatform = seconds + (0.4 + Math.random()) * (1 - k * .4);   // Lücken kommen häufiger
+    if (Math.random() < SNAKE_CHANCE) {
+      // Schlangen sind schneller als die Dächer, starten also später, um über dem Dach anzukommen
+      const headStart = arrival(SPAWN_X, state.speed) - arrival(SPAWN_X, snakeSpeed());
+      state.nextSnake = seconds * (0.35 + Math.random() * 0.4) + headStart;
+      state.nextLane = randomLane();
+    }
+  }
+  const snakeLanes = () => (state.score >= GROUND_SNAKES_FROM ? [SNAKE_LOW, SNAKE_HIGH, SNAKE_GROUND] : [SNAKE_LOW, SNAKE_HIGH]);
+  const randomLane = () => { const lanes = snakeLanes(); return lanes[Math.floor(Math.random() * lanes.length)]; };
+  // Die geplante Bahn, sobald dort Platz ist. Wartet die Schlange zu lange, nimmt sie irgendeine freie Bahn
+  function pickLane() {
+    if (state.nextLane !== null && snakeIsFair(state.nextLane)) return state.nextLane;
+    if (state.nextSnake > -SNAKE_WAIT) return null;
+    const fair = snakeLanes().filter(snakeIsFair);
+    return fair.length ? fair[Math.floor(Math.random() * fair.length)] : null;
+  }
+  function spawnSnake(y) {
+    state.snakes = [...state.snakes, { x: SPAWN_X, y, wave: Math.random() * 6, cutAt: null, big: isMaster(state.score) }];
+    state.nextSnake = Infinity;
+    state.nextLane = null;
+  }
+  // Am Boden muss man über Haufen und Schlange springen, dafür braucht es mehr Abstand
+  const snakeGap = y => (y === SNAKE_GROUND ? GROUND_GAP : FAIR_GAP);
+  // Fair bleiben: Haufen und Schlange kommen nie gleichzeitig an ...
+  function snakeIsFair(y) {
+    const at = arrival(SPAWN_X, snakeSpeed());
+    const poopsOk = state.poops.every(p => Math.abs(arrival(p.x, state.speed) - at) > snakeGap(y));
+    // Wer am Dachende herunterfällt, darf nicht auf einer Boden-Schlange landen
+    // (kommt die Schlange schon vor dem Dachende, ist der Ninja noch oben und sicher)
+    const roofEndsOk = y !== SNAKE_GROUND || state.platforms.every(p => {
+      const afterEnd = at - arrival(p.x + p.w, state.speed);
+      return afterEnd < -0.2 || afterEnd > FAIR_GAP;
+    });
+    return poopsOk && roofEndsOk;
+  }
+  // ... und wo ein Dach endet, liegt kein Haufen an der Landestelle
+  function poopIsFair() {
+    const at = arrival(SPAWN_X, state.speed);
+    // Ist eine Boden-Schlange geplant, halten neue Haufen ihr den Platz frei
+    const plannedOk = state.nextLane !== SNAKE_GROUND || !Number.isFinite(state.nextSnake)
+      || Math.abs(Math.max(state.nextSnake, 0) + arrival(SPAWN_X, snakeSpeed()) - at) > GROUND_GAP;
+    return plannedOk && state.snakes.every(s => Math.abs(arrival(s.x, snakeSpeed()) - at) > snakeGap(s.y))
+      && state.platforms.every(p => {
+        const afterEnd = at - arrival(p.x + p.w, state.speed);
+        return afterEnd < -0.1 || afterEnd > FAIR_GAP;
+      });
+  }
+  function updateLevel2(dt) {
+    state.platforms = state.platforms.map(p => ({ ...p, x: p.x - state.speed * dt })).filter(p => p.x + p.w > -40);
+    state.snakes = state.snakes.map(s => ({ ...s, x: s.x - snakeSpeed() * dt })).filter(s => s.x > -80 && (s.cutAt === null || state.t - s.cutAt < 1.2));
+    if (state.score < LEVEL2_FROM) return;
+    state.nextPlatform -= dt;
+    state.nextSnake -= dt;
+    if (state.nextPlatform <= 0) spawnPlatform();
+    if (state.nextSnake <= 0) {
+      const lane = pickLane();      // ist nirgends Platz, wird es im nächsten Bild nochmal versucht
+      if (lane !== null) spawnSnake(lane);
+    }
+  }
+  // Dächer tragen nur, wenn der Ninja von oben kommt. Von unten springt er hindurch.
+  function floorUnder(n, prevY) {
+    const above = state.platforms.some(p => p.x < n.x + 10 && p.x + p.w > n.x - 10);
+    return above && !n.dropping && prevY <= PLATFORM_Y ? PLATFORM_Y : GROUND;
+  }
+  function cutSnakes(n) {
+    if (strikeProgress(n) === null) return;
+    const inReach = s => { const b = snakeBox(s); return s.cutAt === null && b.left < n.x + STRIKE_REACH && b.right > n.x - 10 && s.y > n.y - 100 && s.y < n.y + 10; };
+    const cut = state.snakes.filter(inReach);
+    cut.forEach(s => { sparkleBurst(s.x, s.y, s.big ? 'rgba(232,53,42,' : 'rgba(168,216,41,', 24); sound.plop(); });
+    state.snakes = state.snakes.map(s => (inReach(s) ? { ...s, cutAt: state.t } : s));
+    if (cut.length) countCut(n, cut.length);
+  }
+  // Wer SHIELD_SNAKES Schlangen zerhaut, bekommt ein Schild. Man hat höchstens eines
+  function countCut(n, count) {
+    if (state.shield) return;
+    state.snakesCut += count;
+    if (state.snakesCut < SHIELD_SNAKES) return;
+    state.snakesCut = 0;
+    state.shield = true;
+    state.note = { text: 'Schutzschild! Rettet dich einmal.', until: state.t + 3 };
+    sparkleBurst(n.x, n.y + FIG_CENTER, 'rgba(110,190,255,', 50);
+    sound.shieldOn();
+  }
+  // true, wenn das Schild den Treffer abfängt oder man gerade unverwundbar ist
+  function shieldSaves(n) {
+    if (state.t < state.safeUntil) return true;
+    if (!state.shield) return false;
+    state.shield = false;
+    state.safeUntil = state.t + SHIELD_SAFE;
+    state.shake = 5;
+    state.note = { text: 'Schild kaputt! Glück gehabt!', until: state.t + 2.5 };
+    sparkleBurst(n.x, n.y + FIG_CENTER, 'rgba(110,190,255,', 60);
+    sound.shieldOff();
+    return true;
+  }
+  // Wird aufgerufen, wenn der Ninja LEVEL2_FROM Punkte erreicht
+  function startLevel2(n) {
+    state.braking = true;
+    state.tipUntil = state.t + TIP_SECONDS;
+    sparkleBurst(n.x, n.y + FIG_CENTER, 'rgba(242,194,48,', 50);
+  }
+  function nextSpeed(dt) {
+    if (!state.braking) return Math.min(MAX_SPEED, state.speed + SPEED_UP * dt);
+    const slower = state.speed - BRAKE * dt;
+    if (slower > LEVEL2_SPEED) return slower;
+    state.braking = false;
+    return Math.min(state.speed, LEVEL2_SPEED);
+  }
+
+  // Update
+  function update(dt) {
+    state.t += dt;
+    const n = state.ninja;
+    state.shake = Math.max(0, state.shake - dt * 30);
+    state.parts = state.parts.filter(p => (p.life -= dt) > 0);
+    state.parts.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 400 * dt; });
+
+    if (state.mode !== 'run') return;
+
+    state.speed = nextSpeed(dt);
+    state.dist += state.speed * dt;
+
+    updateLevel2(dt);
+    const dusk = isMaster(state.score) ? dt / 2 : -dt / 2;     // fällt man unter NIGHT_FROM, wird es wieder Abend
+    state.night = Math.min(1, Math.max(0, state.night + dusk));
+    const heat = state.score >= LAVA_FROM ? dt / 2 : -dt / 2;
+    state.lava = Math.min(1, Math.max(0, state.lava + heat));
+
+    // Ninja physics
+    const prevY = n.y;
+    if (n.pressTime !== null && (n.pressTime += dt) >= LONG_PRESS) { n.pressTime = null; sound.swish(); }
+    n.vy += GRAVITY * dt;
+    n.y += n.vy * dt;
+    const floor = floorUnder(n, prevY);
+    if (n.y >= floor) {
+      if (!n.onGround) dust(n.x, floor, 5);
+      n.y = floor; n.vy = 0; n.onGround = true; n.jumped = false; n.doubled = false; n.dropping = false;
+    } else {
+      n.onGround = false;       // Dach zu Ende: der Ninja fällt
+    }
+    n.phase += dt * state.speed / 28;
+    updateFlip(n, dt);
+
+    // Obstacles
+    state.nextSpawn -= dt;
+    if (state.nextSpawn <= 0 && poopIsFair()) spawnPoop();
+    state.poops.forEach(p => { p.x -= state.speed * dt; });
+    state.poops = state.poops.filter(p => p.x > -80);
+
+    for (const p of state.poops) {
+      if (!p.passed && p.x + p.size / 2 < n.x - 14) {
+        p.passed = true;
+        if (!p.twin) {
+          state.score += 1;
+          scoreEl.textContent = state.score;
+          const suit = suitFor(state.score);
+          if (suit !== suitFor(state.score - 1)) sparkleBurst(n.x, n.y + FIG_CENTER, suit.spark, 40);
+          if (state.score === LEVEL2_FROM) startLevel2(n);
+          if (state.score === NIGHT_FROM) sparkleBurst(n.x, n.y + FIG_CENTER, 'rgba(242,194,48,', 80);
+        }
+        sparkleBurst(p.x, GROUND - p.size * 0.6);
+      }
+      if (hits(n, p) && !shieldSaves(n)) { state.dirtyFoot = true; gameOver('Igitt! Reingetreten!', sound.iiih); return; }
+    }
+    cutSnakes(n);
+    if (state.snakes.some(s => s.cutAt === null && bites(n, s)) && !shieldSaves(n)) { gameOver('Autsch! Schlange!', sound.au); return; }
+    if (touchesDragon(n) && !shieldSaves(n)) {
+      state.bite = { at: state.t, from: dragonHead() };
+      gameOver('Happs! Drache!', sound.garrrr);
+    }
+  }
+
+  // Salto: dreht sich in der Luft, nach der Landung wird die Drehung schnell zu Ende gebracht
+  function updateFlip(n, dt) {
+    const TURN = Math.PI * 2;
+    if (n.jumped) { n.flip += dt * FLIP_SPEED; return; }
+    if (n.flip === 0) return;
+    const target = Math.ceil(n.flip / TURN) * TURN;
+    n.flip += dt * FLIP_SPEED * 2;
+    if (n.flip >= target) n.flip = 0;
+  }
+
+  function hits(n, p) {
+    return touches(n, p.x - p.size * 0.38, p.x + p.size * 0.38, GROUND - p.size * 0.78, GROUND);
+  }
+  // Trefferfläche einer Schlange, kleiner als die Zeichnung
+  function snakeBox(s) {
+    const k = s.big ? BIG_SNAKE : 1;
+    return { left: s.x - 28 * k, right: s.x + 26 * k, top: s.y - 7 * k, bottom: s.y + 7 * k };
+  }
+  const bites = (n, s) => { const b = snakeBox(s); return touches(n, b.left, b.right, b.top, b.bottom); };
+  function touches(n, x1, x2, y1, y2) {
+    return n.x - 12 < x2 && n.x + 12 > x1 && n.y - 52 < y2 && n.y - 4 > y1;
+  }
+
+  function gameOver(title, shout) {
+    state.overTitle = title;
+    state.mode = 'over';
+    state.lives -= 1;
+    state.overAt = state.t;
+    state.shake = 10;
+    sound.stopMusic();
+    shout();
+    state.peak = Math.max(state.peak, state.score);
+    if (state.score > best) {
+      best = state.score; bestEl.textContent = best;
+      if (!TEST_START) saveBest(best);   // Test-Starts verändern den echten Rekord nicht
+      state.newBest = true;
+    }
+    if (state.lives === 0 && !TEST_START && makesTop(state.peak)) askName();
+  }
+
+  // Nach dem letzten Leben: Name für die Top 5 eintragen
+  const nameForm = document.getElementById('name-form');
+  const nameInput = document.getElementById('name-input');
+  function askName() {
+    state.entering = true;
+    nameInput.value = '';
+    nameForm.hidden = false;
+    nameInput.focus();
+  }
+  nameForm.addEventListener('submit', e => {
+    e.preventDefault();
+    if (!state.entering) return;
+    state.topPlace = addToTop(nameInput.value, state.peak);
+    state.entering = false;
+    state.overAt = state.t;     // kurze Pause, damit die Leertaste nicht sofort neu startet
+    nameForm.hidden = true;
+    canvas.focus();
+  });
+
+  // Drawing
+  const platformLayer = makeLayer(PLATFORM_TILE / PX, 4, px => {
+    const w = PLATFORM_TILE / PX;
+    px('#ffd75e', 0, 0, w); px('#2f7f8f', 0, 1, w, 2); px('#173c4d', 0, 3, w);
+    for (let x = 0; x < w; x += 4) px('#1f5a6b', x, 1, 1, 2);
+  });
+  function drawPlatform(p) {
+    ctx.imageSmoothingEnabled = false;
+    const left = Math.round(p.x), h = platformLayer.height * PX;
+    for (let dx = 0; dx < p.w; dx += PLATFORM_TILE) ctx.drawImage(platformLayer, left + dx, PLATFORM_Y, PLATFORM_TILE, h);
+    // hochgebogene goldene Dachspitzen an beiden Enden
+    ctx.fillStyle = '#ffd75e';
+    [[left - PX, left - 2 * PX], [left + p.w, left + p.w + PX]].forEach(([near, far]) => {
+      ctx.fillRect(near, PLATFORM_Y - PX, PX, 2 * PX); ctx.fillRect(far, PLATFORM_Y - 2 * PX, PX, 2 * PX);
+    });
+  }
+
+  // Fliegende Schlange: Kopf links. Zerhauen fällt sie in zwei Hälften herunter
+  function drawSnake(s) {
+    if (s.cutAt === null) { drawSnakePart(s, 0, 0, 0, SNAKE_CELLS); return; }
+    const age = state.t - s.cutAt, fall = -70 * age + 700 * age * age, apart = 70 * age;
+    drawSnakePart(s, -apart, fall, 0, 7);
+    drawSnakePart(s, apart, fall * .9, 7, SNAKE_CELLS);
+  }
+  // Grüne Schlangen am Abend, große rote in der Nacht
+  const SNAKE_COLORS = {
+    green: { outline: '#1c3310', light: '#a8d829', dark: '#5f9412', belly: '#f3ec9a', eye: '#e8201c', tongue: '#e8201c' },
+    red: { outline: '#2a0608', light: '#e8352a', dark: '#8f1414', belly: '#ffcf7a', eye: '#ffe23a', tongue: '#ffe23a' },
+  };
+  function drawSnakePart(s, dx, dy, from, to) {
+    const size = s.big ? 4 : CP, c = s.big ? SNAKE_COLORS.red : SNAKE_COLORS.green;
+    const ox = Math.round(s.x + dx - 6 * size), oy = Math.round(s.y + dy), alive = s.cutAt === null;
+    const cell = (color, x, y, w = 1, h = 1) => { ctx.fillStyle = color; ctx.fillRect(ox + Math.round(x) * size, oy + Math.round(y) * size, w * size, h * size); };
+    const body = Array.from({ length: to - from }, (_, k) => {
+      const i = from + k;
+      return { i, y: Math.round(Math.sin(state.t * 12 + s.wave - i * .5) * 1.6 * Math.min(1, i / 4)), thick: i > 14 ? 1 : i > 11 ? 2 : 3 };
+    });
+    body.forEach(b => cell(c.outline, b.i, b.y - 2, 1, b.thick + 2));
+    body.forEach(b => {
+      cell(b.i % 4 < 2 ? c.light : c.dark, b.i, b.y - 1, 1, b.thick);
+      if (b.thick === 3) cell(c.belly, b.i, b.y + 1);
+    });
+    if (from > 0) return;
+    if (alive) {                // Flügel schlägt
+      const up = Math.sin(state.t * 22 + s.wave) > 0;
+      [[3, 5], [4, 4], [5, 2]].forEach(([x, w], i) => cell(i % 2 ? '#ffe9b8' : '#e8c98a', x, up ? -3 - i : 2 + i, w));
+    }
+    cell(c.outline, -5, -3, 6, 6);
+    cell(c.light, -4, -2, 5, 3); cell(c.belly, -4, 1, 4);
+    cell(alive ? c.eye : c.outline, -3, -2, 1, 1); cell('#ffffff', -5, 1); cell('#ffffff', -3, 2);
+    if (alive && Math.sin(state.t * 9) > -.3) { cell(c.tongue, -7, 0, 2); cell(c.tongue, -8, -1); cell(c.tongue, -8, 1); }
+  }
+
+  // ---------- Goldener Drache: fliegt langsam nach links, beißt bei zu hohen Sprüngen ----------
+  // Alle Maße in Pixel-Kästchen. Sein tiefster Punkt liegt über dem höchsten einfachen Sprung.
+  const DRAGON_Y = 8, DRAGON_SWING = 3, DRAGON_SPEED = 9, DRAGON_LENGTH = 34, BITE_SECONDS = 0.25;
+
+  function dragonHead() {
+    const flying = { x: SKY_W + 20 - (state.t * DRAGON_SPEED) % (SKY_W + 110), y: DRAGON_Y };
+    if (!state.bite) return flying;
+    // Beim Biss schnappt der Kopf in kurzer Zeit zum Ninja
+    const { at, from } = state.bite, k = Math.min(1, (state.t - at) / BITE_SECONDS);
+    const target = { x: NINJA_X / PX + 7, y: (state.ninja.y + FIG_CENTER) / PX - 1 };
+    return { x: from.x + (target.x - from.x) * k, y: from.y + (target.y - from.y) * k };
+  }
+  const dragonWave = (head, i) => head.y + Math.sin(state.t * 3 - i * .28) * DRAGON_SWING * (state.bite ? Math.min(1, i / 8) : 1);
+  function dragonBody(head) {
+    return Array.from({ length: DRAGON_LENGTH - 1 }, (_, k) => {
+      const i = k + 2;
+      return { i, x: Math.round(head.x + i * 1.6), y: Math.round(dragonWave(head, i)), thick: i > 26 ? 1 : i > 16 ? 2 : 3 };
+    });
+  }
+  function touchesDragon(n) {
+    const head = dragonHead(), y = Math.round(dragonWave(head, 0));
+    return touches(n, (head.x - 4) * PX, (head.x + 4) * PX, (y - 1) * PX, (y + 3) * PX)
+      || dragonBody(head).some(b => touches(n, b.x * PX, (b.x + 2) * PX, b.y * PX, (b.y + b.thick) * PX));
+  }
+
+  // Goldener Drache am Abend, dunkelgrüner ab NIGHT_FROM
+  const DRAGON_COLORS = {
+    gold: { body: '#d99a22', spikes: '#e8553d', legs: '#b87a14', head: '#f2c230', horns: '#fff3d0', eye: '#1a1a1a' },
+    dark: { body: '#1f5f30', spikes: '#a6f04a', legs: '#0e1a12', head: '#2c7a3e', horns: '#d8d2bf', eye: '#ff3b2a' },
+  };
+  function drawDragon() {
+    const head = dragonHead(), c = isMaster(state.score) ? DRAGON_COLORS.dark : DRAGON_COLORS.gold;
+    dragonBody(head).reverse().forEach(({ i, x, y, thick }) => {
+      drawPixel(c.body, x, y, 2, thick);
+      if (i % 3 === 0) drawPixel(c.spikes, x, y - 1);
+      if (i === 9 || i === 20) drawPixel(c.legs, x, y + thick, 1, 2);
+    });
+    const x = Math.round(head.x), y = Math.round(dragonWave(head, 0));
+    const open = state.bite ? Math.round(Math.abs(Math.sin(state.t * 12)) * 3) : 0;   // Maul schnappt auf und zu
+    drawPixel(c.body, x - 4, y + 2 + open, 5, 1);
+    if (open) { drawPixel('#8f1d1d', x - 2, y + 2, 3, open); drawPixel('#ffffff', x - 4, y + 1 + open); }
+    drawPixel(c.head, x - 2, y - 1, 6, 3); drawPixel(c.head, x - 5, y, 3, 2);
+    drawPixel('#ffffff', x - 4, y + 2); drawPixel('#ffffff', x - 2, y + 2);
+    drawPixel(c.horns, x + 2, y - 3, 1, 2); drawPixel(c.horns, x + 4, y - 3, 1, 2);
+    drawPixel(state.bite ? '#e8201c' : c.eye, x - 1, y);
+  }
+
+  // ---------- Figuren in Pixel-Art. Ein Figuren-Pixel ist CP Spielfeld-Punkte groß ----------
+  const CP = 3;
+  function drawCell(color, ox, oy, x, y, w = 1, h = 1) {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(ox) + Math.round(x) * CP, Math.round(oy) + Math.round(y) * CP, w * CP, h * CP);
+  }
+
+  // Jeder Buchstabe ist ein Pixel: o Umriss, l hell, g gold, d dunkel, w Glanz
+  const POOP_ART = [
+    '......oo......',
+    '.....olo......',
+    '.....olgo.....',
+    '....olggdo....',
+    '....oggddo....',
+    '...oodddoo....',
+    '..olwgggggoo..',
+    '..olgggggddo..',
+    '..ogggggdddo..',
+    '.oooddddddooo.',
+    'ollwggggggggdo',
+    'olgggggggggddo',
+    'oggggggggddddo',
+    '.oooooooooooo.',
+  ];
+  const POOP_COLORS = { o: '#6b430a', l: '#ffe680', g: '#f2c230', d: '#c08a14', w: '#fffbe0' };
+  const poopLayer = makeLayer(POOP_ART[0].length, POOP_ART.length, px => {
+    POOP_ART.forEach((row, y) => [...row].forEach((c, x) => { if (c !== '.') px(POOP_COLORS[c], x, y); }));
+  });
+  function drawPoop(p) {
+    const size = Math.round(p.size), x = Math.round(p.x - p.size / 2), y = GROUND - size;
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(x - CP, GROUND, size + CP * 2, CP);
+    ctx.drawImage(poopLayer, x, y, size, size);
+    // Funkeln als kleines Pluszeichen
+    if (Math.sin(state.t * 5 + p.tw) > 0) {
+      const sx = p.x + p.size * .34, sy = y + p.size * .12;
+      drawCell('#fffbe0', sx, sy, -1, 0, 3, 1); drawCell('#fffbe0', sx, sy, 0, -1, 1, 3);
+    }
+  }
+  // Gestank: grüne Pixel-Wellen steigen auf, zwei Fliegen kreisen
+  function drawStink(p) {
+    const top = GROUND - p.size;
+    for (let k = 0; k < 3; k++) {
+      const cyc = (state.t * .9 + k / 3 + p.tw) % 1;
+      for (let i = 0; i < 7; i++) {
+        const sway = Math.round(Math.sin(i * .9 + state.t * 5 + k) * 1.4);
+        drawCell(`rgba(150,215,70,${((1 - cyc) * .9).toFixed(2)})`, p.x + (k - 1) * p.size * .34, top, sway, -2 - i - cyc * 13);
+      }
+    }
+    for (let f = 0; f < 2; f++) {
+      const a = state.t * (5 + f * 2) + p.tw * 3 + f * Math.PI;
+      const fx = Math.cos(a) * p.size * .24, fy = -3 + Math.sin(a * 1.7) * 4, up = Math.sin(state.t * 60 + f) > 0 ? 1 : 0;
+      drawCell('#dcebff', p.x, top, fx - 1, fy - up); drawCell('#dcebff', p.x, top, fx + 1, fy - up);
+      drawCell('#0b0b0b', p.x, top, fx, fy);
+    }
+  }
+
+  // ---------- Lego-Ninja von der Seite, schaut nach rechts ----------
+  // Er wird auf ein kleines Bild gemalt, dort gedreht, bekommt einen Umriss und wird dann vergrößert.
+  const FIG_CENTER = -36;       // Drehpunkt für den Salto, 12 Figuren-Pixel über den Füßen
+  const NINJA_GRID = 52, MID = NINJA_GRID / 2;
+  const TURN_STEP = Math.PI / 8;   // Salto dreht in groben Schritten, passend zur Pixel-Grafik
+  const LEGO = { skin: '#f7cf2c', gold: '#f2c230', goldDark: '#a8740c', boot: '#1a1a1a', blade: '#eef4fb', bladeDark: '#9fb2c9', red: '#e8201c', scabbard: '#6b3f1f' };
+  const DOWN = Math.PI / 2;
+
+  const newCanvas = () => makeLayer(NINJA_GRID, NINJA_GRID, () => {});
+  const ninjaArt = newCanvas(), ninjaTurned = newCanvas(), ninjaEdge = newCanvas();
+
+  function ninjaPose(n) {
+    // Beine: [vorne, hinten], swing = Oberschenkel nach vorne, knee = wie stark das Knie einknickt
+    // Getroffen: aufrecht, ein Fuß steckt vorne fest, die Arme rudern
+    if (state.mode === 'over') return { legs: [leg(.6, .05), leg(-.25, .8)], arms: [-.35, Math.PI + .5], blades: [-1.2, -2.3] };
+    if (n.jumped) return { legs: [leg(1.4, 2.3), leg(.9, 2.0)], arms: [.3, .7], blades: [-.8, 2.6] };
+    if (!n.onGround) return { legs: [leg(.7, .9), leg(-.4, .6)], arms: [-1.0, -2.1], blades: [-1.2, -2.2] };
+    if (state.mode !== 'run') return { legs: [leg(.12, .05), leg(-.12, .05)], arms: [DOWN, DOWN], blades: [-.2, Math.PI + .3] };
+    const swing = Math.sin(n.phase);
+    return { legs: [runLeg(n.phase), runLeg(n.phase + Math.PI)], arms: [DOWN + swing * .8, DOWN - swing * .8], blades: [-.2, Math.PI + .3] };
+  }
+  const leg = (swing, knee) => ({ swing, knee });
+  // Laufen: Beim Vorschwingen geht das Knie hoch, beim Abstoßen ist das Bein fast gerade
+  function runLeg(phase) {
+    const forward = Math.max(0, Math.cos(phase));   // Bein schwingt gerade nach vorne
+    return leg(Math.sin(phase) * .95, .15 + forward * forward * 1.5);
+  }
+  // Schwerthieb: 0 = Anfang, 1 = Ende, null = kein Hieb
+  function strikeProgress(n) {
+    const p = n.strikeAt === null ? 1 : (state.t - n.strikeAt) / STRIKE_SECONDS;
+    return p < 1 ? p : null;
+  }
+
+  const HIP_Y = 4, THIGH = 3, SHIN = 3;
+  // Wo der Fuß eines Beins landet (Oberschenkel, dann Unterschenkel um das Knie gedreht)
+  function legJoints({ swing, knee }, hipX) {
+    const kneeX = hipX + Math.sin(swing) * THIGH, kneeY = HIP_Y + Math.cos(swing) * THIGH;
+    const shin = swing - knee;
+    return { kneeX, kneeY, footX: kneeX + Math.sin(shin) * SHIN, footY: kneeY + Math.cos(shin) * SHIN };
+  }
+  function paintLeg(px, color, pose, hipX, boot = LEGO.boot, sole = '#3a3a44') {
+    const j = legJoints(pose, hipX);
+    for (let k = 0; k <= THIGH; k++) px(color, hipX - 1 + (j.kneeX - hipX) * k / THIGH, HIP_Y + (j.kneeY - HIP_Y) * k / THIGH, 3, 2);
+    for (let k = 1; k <= SHIN; k++) px(color, j.kneeX - 1 + (j.footX - j.kneeX) * k / SHIN, j.kneeY + (j.footY - j.kneeY) * k / SHIN, 3, 2);
+    // Stiefel zeigt nach vorne, mit heller Sohle
+    px(boot, j.footX - 1, j.footY, 4, 2);
+    px(sole, j.footX - 1, j.footY + 1, 4, 1);
+  }
+  // Damit der Standfuß auf dem Boden bleibt, wippt der Körper beim Laufen mit
+  function bodyBob(pose) {
+    const lowest = Math.max(...pose.legs.map((l, i) => legJoints(l, i ? -1 : 0).footY));
+    return Math.max(0, Math.round(HIP_Y + THIGH + SHIN - lowest));
+  }
+  // Malt einen Arm und gibt zurück, wo die Hand ist
+  function paintArm(px, color, dir) {
+    const x = -1, y = -2, len = 5;
+    for (let k = 0; k < len; k++) px(color, x + Math.cos(dir) * k, y + Math.sin(dir) * k, 2, 2);
+    const hand = { x: x + Math.cos(dir) * len, y: y + Math.sin(dir) * len };
+    px(LEGO.skin, hand.x, hand.y, 2, 2);
+    return hand;
+  }
+  function paintSword(px, hand, dir) {
+    const cos = Math.cos(dir), sin = Math.sin(dir);
+    px('#23263a', hand.x - cos * 2, hand.y - sin * 2, 2, 2);
+    for (let k = 3; k < 13; k++) { px(LEGO.bladeDark, hand.x + cos * k, hand.y + sin * k + 1); px(LEGO.blade, hand.x + cos * k, hand.y + sin * k, 2, 1); }
+    for (let k = -1; k < 3; k++) px(LEGO.gold, hand.x + cos * 2 - sin * (k - .5), hand.y + sin * 2 + cos * (k - .5));
+    px(LEGO.skin, hand.x, hand.y, 2, 2);
+  }
+  function paintTorso(px, suit, master) {
+    px(suit.gi, -3, -3, 6, 7); px(suit.giDark, -3, -3, 1, 7);
+    px(suit.giDark, 1, -2); px(suit.giDark, 2, -1);
+    px(LEGO.gold, -3, 2, 6, 1);
+    px(suit.giDark, -3, 4, 6, 1);
+    if (!master) return;
+    px(LEGO.gold, -1, -3, 4, 4); px(LEGO.goldDark, -1, 1, 4); px(LEGO.red, 1, -2, 1, 2);
+  }
+  function paintHead(px, suit, master, dead) {
+    px(suit.giDark, -2, -12, 4); px(suit.gi, -4, -11, 9, 8); px(suit.gi, -3, -12, 1);
+    px(suit.giDark, -4, -11, 1, 8); px(suit.giDark, -3, -4, 8, 1);
+    px(LEGO.skin, 0, -8, 5, 3);
+    // Getroffen: Auge zugekniffen (>) und Mund weit auf
+    if (dead) { px('#111111', 1, -8, 4); px('#111111', 3, -7, 2); px('#7a1010', 3, -6, 2); }   // zugekniffen, Mund auf
+    else { px('#111111', 3, -7, 1, 2); px('#111111', 1, -8, 3); }
+    // Stirnband flattert nach hinten
+    const flap = Math.round(Math.sin(state.t * 18));
+    px(suit.giDark, -4, -9, 9); px(suit.giDark, -6, -9, 2, 2); px(suit.giDark, -9, -9 + flap, 3, 1); px(suit.giDark, -8, -7 - flap, 2, 1);
+    if (!master) return;
+    px(LEGO.gold, -4, -10, 9, 1); px(LEGO.red, 3, -10, 2);
+    [[4, -11], [5, -12], [6, -13], [6, -14], [6, -15]].forEach(([x, y]) => px(LEGO.gold, x, y, y < -13 ? 1 : 2));
+    [[-5, -11], [-6, -12], [-6, -13]].forEach(([x, y]) => px(LEGO.gold, x, y, 2));
+  }
+
+  function paintNinja(draw, n, suit) {
+    const bob = n.onGround ? bodyBob(ninjaPose(n)) : 0;
+    const px = (color, x, y, w, h) => draw(color, x, y + bob, w, h);
+    const master = isMaster(state.score), armed = hasSword(state.score), pose = ninjaPose(n), hit = strikeProgress(n);
+    const swingDir = hit === null ? null : -2 + hit * 2.8;
+    const [frontArm, backArm] = hit === null ? pose.arms : [swingDir, master ? swingDir - .5 : pose.arms[1]];
+    const [frontBlade, backBlade] = hit === null ? pose.blades : [swingDir, master ? swingDir - .5 : pose.blades[1]];
+    const backHand = paintArm(px, suit.giDark, backArm);
+    if (master) paintSword(px, backHand, backBlade);
+    // Einfaches Schwert steckt auf dem Rücken, bis er zuschlägt
+    if (armed && !master && hit === null) {
+      for (let k = 0; k < 8; k++) px(LEGO.scabbard, -4 - k * .6, -2 + k, 2, 1);
+      px(LEGO.gold, -5, -3, 3); px('#23263a', -4, -5, 2, 2);
+    }
+    const boot = suit.boot || LEGO.boot, sole = suit.sole || '#3a3a44';
+    paintLeg(px, suit.backLeg || suit.giDark, pose.legs[1], -1, boot, sole);
+    paintTorso(px, suit, master);
+    const dirty = state.mode === 'over' && state.dirtyFoot;   // reingetreten: goldener Stiefel
+    paintLeg(px, suit.gi, pose.legs[0], 0, dirty ? LEGO.gold : boot, dirty ? LEGO.goldDark : sole);
+    paintHead(px, suit, master, state.mode === 'over');
+    const frontHand = paintArm(px, suit.giDark, frontArm);
+    if (master) { px(LEGO.gold, -3, -4, 5, 2); px(LEGO.goldDark, -3, -2, 5); }
+    if (master || hit !== null) paintSword(px, frontHand, frontBlade);
+  }
+
+  function drawNinja(n) {
+    const suit = suitFor(state.score), art = ninjaArt.getContext('2d'), turned = ninjaTurned.getContext('2d'), edge = ninjaEdge.getContext('2d');
+    [art, turned, edge].forEach(g => g.clearRect(0, 0, NINJA_GRID, NINJA_GRID));
+    paintNinja((color, x, y, w = 1, h = 1) => { art.fillStyle = color; art.fillRect(MID + Math.round(x), MID + Math.round(y), w, h); }, n, suit);
+    const angle = state.mode === 'over' ? 0 : Math.round(n.flip / TURN_STEP) * TURN_STEP;
+    turned.save();
+    turned.imageSmoothingEnabled = false;
+    turned.translate(MID, MID); turned.rotate(angle);
+    turned.drawImage(ninjaArt, -MID, -MID);
+    turned.restore();
+    // Umriss: das Bild in vier Richtungen verschoben und einfarbig übermalt
+    edge.globalCompositeOperation = 'source-over';
+    [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => edge.drawImage(ninjaTurned, dx, dy));
+    edge.globalCompositeOperation = 'source-in';
+    edge.fillStyle = suit.edge; edge.fillRect(0, 0, NINJA_GRID, NINJA_GRID);
+    ctx.imageSmoothingEnabled = false;
+    const size = NINJA_GRID * CP, x = Math.round(n.x) - size / 2, y = Math.round(n.y) + FIG_CENTER - size / 2;
+    ctx.drawImage(ninjaEdge, x, y, size, size);
+    ctx.drawImage(ninjaTurned, x, y, size, size);
+    drawSlash(n);
+  }
+  // Heller Bogen hinter der Klinge
+  function drawSlash(n) {
+    const hit = strikeProgress(n);
+    if (hit === null) return;
+    for (let k = 0; k < 14; k++) {
+      const dir = -2 + hit * 2.8 - k * .09, alpha = (.9 * (1 - k / 14)).toFixed(2);
+      for (const r of [17, 18, 19]) drawCell(`rgba(255,255,255,${alpha})`, n.x, n.y + FIG_CENTER, Math.cos(dir) * r, -2 + Math.sin(dir) * r);
+    }
+  }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+
+  function drawParts() {
+    state.parts.forEach(p => {
+      const size = Math.max(CP, Math.round(p.r * 2 / CP) * CP);
+      ctx.fillStyle = p.color + (p.life / p.max).toFixed(2) + ')';
+      ctx.fillRect(Math.round((p.x - p.r) / CP) * CP, Math.round((p.y - p.r) / CP) * CP, size, size);
+    });
+  }
+
+  const HEART_ART = ['.oo.oo.', 'orrorro', 'orwrrro', 'orrrrro', '.orrro.', '..oro..', '...o...'];
+  function drawLives() {
+    for (let k = 0; k < LIVES; k++) {
+      const colors = k < state.lives ? { o: '#14161f', r: '#e8201c', w: '#ffd3cf' } : { o: '#14161f', r: '#4a4660', w: '#4a4660' };
+      HEART_ART.forEach((row, y) => [...row].forEach((c, x) => { if (c !== '.') drawCell(colors[c], 12 + k * 25, 10, x, y); }));
+    }
+  }
+
+  // Schild neben den Herzen, dahinter Punkte für zerhauene Schlangen
+  const SHIELD_ART = ['ooooooo', 'obbwbbo', 'obwwwbo', 'obbwbbo', 'obbbbbo', '.obbbo.', '..obo..', '...o...'];
+  function drawShieldMeter() {
+    if (!hasSword(state.score) && !state.shield && !state.snakesCut) return;
+    const colors = state.shield ? { o: '#14161f', b: '#3d8bff', w: '#cfe6ff' } : { o: '#14161f', b: '#4a4660', w: '#4a4660' };
+    SHIELD_ART.forEach((row, y) => [...row].forEach((c, x) => { if (c !== '.') drawCell(colors[c], 92, 9, x, y); }));
+    if (state.shield) return;
+    for (let k = 0; k < SHIELD_SNAKES; k++) drawCell(k < state.snakesCut ? '#a8d829' : '#4a4660', 118 + k * 9, 16, 0, 0, 2, 2);
+  }
+  // Blase aus Pixeln um den Ninja, solange er ein Schild hat
+  function drawShieldBubble(n) {
+    if (!state.shield || state.mode === 'over') return;
+    const cx = n.x, cy = n.y + FIG_CENTER, r = 13;
+    ctx.fillStyle = `rgba(110,190,255,${(0.45 + Math.sin(state.t * 6) * 0.15).toFixed(2)})`;
+    for (let y = -r; y <= r; y++) {
+      for (let x = -r; x <= r; x++) {
+        const d = Math.hypot(x, y);
+        if (d > r - 1 && d <= r) ctx.fillRect(Math.round(cx / CP + x) * CP, Math.round(cy / CP + y) * CP, CP, CP);
+      }
+    }
+  }
+
+  function overText() {
+    if (state.lives > 0) return `Noch ${state.lives} Leben! Weiter mit ${scoreAfterHit()} Punkten: Leertaste`;
+    if (state.entering) return `Alle Leben weg. ${state.peak} Punkte, das kommt in die Top 5!`;
+    return state.newBest ? `Alle Leben weg. Neuer Rekord: ${best}! Leertaste = von vorne` : `Alle Leben weg. Bestes: ${state.peak} Punkte. Leertaste = von vorne`;
+  }
+
+  // Schluss-Tafel nach dem letzten Leben: Banner oben, darunter die Top 5
+  function drawFinal() {
+    ctx.fillStyle = 'rgba(16,22,43,.8)';
+    roundRect(W / 2 - 290, 14, 580, 292, 16); ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.font = '36px Bungee, Impact, sans-serif'; ctx.fillStyle = '#f2c230';
+    ctx.fillText(state.overTitle, W / 2, 58);
+    ctx.font = '800 17px Nunito, system-ui, sans-serif'; ctx.fillStyle = '#f4ecd6';
+    ctx.fillText(overText(), W / 2, 88);
+    if (state.entering) return;
+    ctx.font = '22px Bungee, Impact, sans-serif'; ctx.fillStyle = '#3fbf6a';
+    ctx.fillText('Top 5', W / 2, 124);
+    ctx.font = '800 19px Nunito, system-ui, sans-serif';
+    if (!topList.length) { ctx.fillStyle = '#f4ecd6'; ctx.fillText('Noch leer. Spring los!', W / 2, 160); return; }
+    topList.forEach((e, i) => {
+      const y = 156 + i * 28, mine = i === state.topPlace;
+      ctx.fillStyle = mine ? '#f2c230' : '#f4ecd6';
+      ctx.textAlign = 'left'; ctx.fillText(`${i + 1}.  ${e.name}`, W / 2 - 170, y);
+      ctx.textAlign = 'right'; ctx.fillText(String(e.score), W / 2 + 170, y);
+    });
+    ctx.textAlign = 'center';
+  }
+
+  function banner(title, sub, color) {
+    ctx.font = '40px Bungee, Impact, sans-serif';
+    const titleWidth = ctx.measureText(title).width;
+    ctx.font = '800 18px Nunito, system-ui, sans-serif';
+    const w = Math.max(460, titleWidth + 60, ctx.measureText(sub).width + 60);
+    ctx.font = '40px Bungee, Impact, sans-serif';
+    ctx.fillStyle = 'rgba(16,22,43,.72)';
+    roundRect(W / 2 - w / 2, 70, w, 120, 16); ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = color;
+    ctx.fillText(title, W / 2, 125);
+    ctx.fillStyle = '#f4ecd6';
+    ctx.font = '800 18px Nunito, system-ui, sans-serif';
+    ctx.fillText(sub, W / 2, 162);
+  }
+
+  function drawTip(text) {
+    ctx.font = '800 20px Nunito, system-ui, sans-serif';
+    const w = ctx.measureText(text).width + 40;
+    ctx.fillStyle = 'rgba(16,22,43,.8)'; roundRect(W / 2 - w / 2, 14, w, 38, 10); ctx.fill();
+    ctx.textAlign = 'center'; ctx.fillStyle = '#f2c230';
+    ctx.fillText(text, W / 2, 40);
+  }
+
+  function draw() {
+    ctx.save();
+    if (state.shake > 0) ctx.translate((Math.random() - .5) * state.shake, (Math.random() - .5) * state.shake);
+    drawBackground();
+    state.platforms.forEach(drawPlatform);
+    state.poops.forEach(drawStink);
+    state.poops.forEach(drawPoop);
+    drawDragon();
+    state.snakes.forEach(drawSnake);
+    const blink = state.t < state.safeUntil && Math.floor(state.t * 12) % 2 === 0;   // nach dem Schild-Treffer blinkt der Ninja
+    if (!blink) drawNinja(state.ninja);
+    drawShieldBubble(state.ninja);
+    drawParts();
+    ctx.restore();
+
+    drawLives();
+    drawShieldMeter();
+    if (state.mode === 'run' && state.note && state.t < state.note.until) drawTip(state.note.text);
+    else if (state.mode === 'run' && state.t < state.tipUntil) drawTip('→ Schwert    ↓ runter vom Dach');
+    if (state.mode === 'ready') banner('Bereit, Ninja?', 'Leertaste drücken zum Starten', '#3fbf6a');
+    if (state.mode === 'over') {
+      if (state.lives > 0) banner(state.overTitle, overText(), '#f2c230');
+      else drawFinal();
+    }
+  }
+
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.033, (now - last) / 1000);
+    last = now;
+    update(dt);
+    const world = state.score >= LAVA_FROM ? 'lava' : isMaster(state.score) ? 'dark' : 'hero';
+    sound.tick((state.speed - START_SPEED) / (MAX_SPEED - START_SPEED), world);
+    draw();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  canvas.focus();
+})();
+</script>
