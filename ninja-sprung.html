@@ -157,12 +157,25 @@
     .key-hint { display: none; }
     .touch-hint { display: block; }
   }
-  /* Handy hochkant: Hinweis zum Drehen, gespielt wird quer */
-  #rotate { display: none; }
+  /* Handy hochkant: erst ein stehendes Startbild, nach dem Antippen der Hinweis zum Drehen. Gespielt wird quer */
+  #rotate, #portrait-splash { display: none; }
   /* misst die Aussparung für Kamera und Ränder, siehe safeInsets() */
   #safe { position: fixed; visibility: hidden; pointer-events: none; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
   @media (pointer: coarse) and (orientation: portrait) {
-    body > :not(#rotate) { display: none; }
+    body > :not(#rotate):not(#portrait-splash) { display: none; }
+    body:not(.splash-done) #rotate, body.splash-done #portrait-splash { display: none; }
+    #portrait-splash { display: block; position: fixed; inset: 0; background: var(--night); }
+    #portrait-splash canvas { display: block; width: 100%; height: 100%; }
+    #portrait-splash p {
+      position: absolute;
+      left: 0; right: 0; top: 24%;
+      margin: 0;
+      text-align: center;
+      font-family: var(--font-display);
+      font-size: 1.4rem;
+      color: var(--gold);
+      text-shadow: 0 3px 0 #14161f;
+    }
     #rotate {
       display: flex;
       flex-direction: column;
@@ -209,6 +222,7 @@
 </style>
 
 <div id="safe"></div>
+<div id="portrait-splash"><canvas aria-label="Ninja-Goldsprung"></canvas><p>Tippen zum Starten</p></div>
 <div id="rotate"><div class="phone"></div>Bitte Handy drehen!<small>Ninja-Goldsprung spielt man quer.</small></div>
 <h1>Ninja-<span>Goldsprung</span></h1>
 <div class="hud">
@@ -280,7 +294,7 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
   const BEST_KEY = 'ninja-goldsprung-best';
 
   const canvas = document.getElementById('game');
-  const ctx = canvas.getContext('2d');
+  let ctx = canvas.getContext('2d');      // drawOn() zeichnet damit kurz auf ein anderes Bild
   const scoreEl = document.getElementById('score');
   const bestEl = document.getElementById('best');
 
@@ -2088,6 +2102,63 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
     // am Ende ausblenden
     if (intro < 0.4) { ctx.fillStyle = `rgba(6,7,15,${(1 - intro / 0.4).toFixed(2)})`; ctx.fillRect(0, -skyExtra, W, vh); }
   }
+
+  // ---------- Handy hochkant: stehendes Startbild, das man wegtippt ----------
+  // Goldene Kaka, darüber der Meister-Ninja im Sprung mit Schwert, und eine Schlange kommt angeflogen
+  const portraitEl = document.getElementById('portrait-splash');
+  const portraitCanvas = portraitEl.querySelector('canvas');
+  const PORTRAIT_W = 360;          // mindestens so breit ist das Bild in Spielfeld-Punkten, die Höhe passt sich an
+  function drawOn(target, paint) {
+    const saved = ctx; ctx = target;
+    try { paint(); } finally { ctx = saved; }
+  }
+  function drawPortrait() {
+    if (!IS_TOUCH || innerWidth >= innerHeight || document.body.classList.contains('splash-done')) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    portraitCanvas.width = innerWidth * dpr; portraitCanvas.height = innerHeight * dpr;
+    // ganzzahlig vergrößern, sonst bekommen die Pixel feine Gitterlinien
+    const g = portraitCanvas.getContext('2d'), scale = Math.max(1, Math.floor(portraitCanvas.width / PORTRAIT_W));
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+    g.imageSmoothingEnabled = false;
+    drawOn(g, () => paintPortrait(Math.floor(portraitCanvas.width / scale), Math.floor(portraitCanvas.height / scale)));
+  }
+  function paintPortrait(pw, vh) {
+    const groundY = Math.round((vh - 48) / PX) * PX, band = Math.ceil(groundY / SKY_BANDS.length / PX) * PX;
+    SKY_BANDS.forEach((color, i) => { ctx.fillStyle = color; ctx.fillRect(0, i * band, pw, band + PX); });
+    for (let k = 0; k < 40; k++) {                   // Sterne an festen Stellen
+      ctx.fillStyle = '#fff3d0';
+      ctx.fillRect(Math.floor((Math.sin(k * 12.9) * .5 + .5) * pw / PX) * PX, Math.floor((Math.sin(k * 78.2) * .5 + .5) * groundY * .55 / PX) * PX, PX, PX);
+    }
+    const moon = (color, cx, cy, r) => {
+      for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r) { ctx.fillStyle = color; ctx.fillRect((cx + x) * PX, (cy + y) * PX, PX, PX); }
+    };
+    moon('#ffe9b8', 68, Math.round(groundY * .42 / PX), 9);
+    moon('#f3cf95', 65, Math.round(groundY * .42 / PX) - 3, 2);
+    moon('#f3cf95', 71, Math.round(groundY * .42 / PX) + 3, 3);
+    drawTiled(DUSK.ground, 0, groundY);
+    // Titel oben, zweizeilig
+    const title = (text, top) => pixelText(text, Math.round(pw / 2 + pixelWidth(text, 5) / 2), top, 5, '#f2c230');
+    const top = Math.round(vh * .07); title('NINJA-', top); title('GOLDSPRUNG', top + 48);
+    // Szene auf dem Boden: Spielfeld-Koordinaten, GROUND liegt auf groundY
+    ctx.save(); ctx.translate(0, groundY - GROUND);
+    const cx = Math.round(pw * .36), poop = { x: cx, size: 64, tw: 1 };
+    drawStink(poop); drawPoop(poop);
+    const saved = state.score; state.score = NIGHT_FROM;      // Meister mit Rüstung und zwei Schwertern
+    const n = { ...state.ninja, x: cx, y: GROUND - 150, onGround: false, jumped: false, flip: 0, strikeAt: state.t - STRIKE_SECONDS * .35 };
+    ctx.save(); ctx.translate(cx, GROUND - 120); ctx.scale(2, 2); ctx.translate(-n.x, -n.y); drawNinja(n); ctx.restore();
+    state.score = saved;
+    const sx = Math.round(pw * .8), snake = { x: sx, y: GROUND - 200, wave: 1, cutAt: null, big: false };
+    ctx.save(); ctx.translate(sx, GROUND - 200); ctx.scale(2, 2); ctx.translate(-snake.x, -snake.y); drawSnake(snake); ctx.restore();
+    ctx.restore();
+    pixelText(INTRO_CREDITS, Math.round(pw / 2 + pixelWidth(INTRO_CREDITS, 2) / 2), vh - 24, 2, '#f4ecd6');
+  }
+  portraitEl.addEventListener('pointerup', () => {
+    document.body.classList.add('splash-done');
+    intro = 0;                       // den bewegten Startbildschirm gab es schon als Bild
+    sound.unlock();
+  });
+  window.addEventListener('resize', drawPortrait);
+  drawPortrait();
 
   let last = performance.now();
   function frame(now) {
