@@ -134,5 +134,7 @@ Automatische Tests gibt es nicht. Nach jeder Änderung im Browser ausprobieren:
 
 ## Sicherung und Online-Version
 
-- Das Spiel liegt im privaten Repo `sgoetz/ninja-goldsprung` auf GitHub. Nach Änderungen committen und pushen.
-- Zum Spielen online gibt es das öffentliche Repo `sgoetz/ninja-goldsprung-spiel`. Es enthält nur eine Kopie von `ninja-sprung.html` als `index.html`, und GitHub Pages zeigt sie unter https://sgoetz.github.io/ninja-goldsprung-spiel/. Nach einer Änderung die Datei dorthin kopieren, committen und pushen. Keine persönlichen Daten in die Spieldatei schreiben, sie ist öffentlich.
+- Das Spiel liegt im öffentlichen Repo `sgoetz/ninja-goldsprung` auf GitHub. Nach Änderungen committen und pushen.
+- GitHub Pages zeigt es unter https://sgoetz.github.io/ninja-goldsprung/. `index.html` leitet nur auf `ninja-sprung.html` weiter.
+- Alles im Repo ist öffentlich. Keine persönlichen Daten hineinschreiben.
+- Ton auf dem iPhone: `playLikeVideo()` meldet den Ton als Wiedergabe (`navigator.audioSession` oder ein stilles `<audio>` mit `SILENCE`), sonst schaltet der Lautlos-Schalter das Spiel stumm.
