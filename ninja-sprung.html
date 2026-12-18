@@ -284,10 +284,20 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
   const scoreEl = document.getElementById('score');
   const bestEl = document.getElementById('best');
 
+  // Auf dem Handy quer kommt oben so viel Himmel dazu, dass das Bild den Bildschirm füllt.
+  // Das Spielfeld bleibt 800 × 320, der zusätzliche Himmel liegt bei negativem y
+  const IS_TOUCH = window.matchMedia('(pointer: coarse)').matches;
+  const MAX_SKY_EXTRA = 160;
+  const stageEl = document.querySelector('.stage');
+  let skyExtra = 0;
   function resize() {
+    const phone = IS_TOUCH && window.matchMedia('(orientation: landscape)').matches;
+    skyExtra = phone ? Math.round(Math.min(MAX_SKY_EXTRA, Math.max(0, W * innerHeight / innerWidth - H))) : 0;
+    stageEl.style.aspectRatio = `${W} / ${H + skyExtra}`;
+    stageEl.style.width = phone ? `${Math.min(innerWidth, innerHeight * W / (H + skyExtra))}px` : '';
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = W * dpr; canvas.height = H * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    canvas.width = W * dpr; canvas.height = (H + skyExtra) * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, skyExtra * dpr);
   }
   resize();
   window.addEventListener('resize', resize);
@@ -584,8 +594,19 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
     ctx.fillRect(Math.round(x) * PX, Math.round(y) * PX, w * PX, h * PX);
   }
 
+  // oberste Himmelsfarbe jeder Welt, für den zusätzlichen Himmel auf dem Handy
+  const SKY_TOP = new Map([[DUSK, SKY_BANDS[0]], [NIGHT, NIGHT_SKY[0]], [LAVA, LAVA_SKY[0]]]);
+  const highStars = Array.from({ length: 22 }, () => ({ x: Math.random() * SKY_W, y: -1 - Math.random() * MAX_SKY_EXTRA / PX, t: Math.random() * 6 }));
   function drawWorld(world, alpha, starlight) {
     ctx.globalAlpha = alpha;
+    if (skyExtra) {
+      ctx.fillStyle = SKY_TOP.get(world); ctx.fillRect(0, -skyExtra, W, skyExtra + 1);
+      highStars.filter(s => s.y * PX >= -skyExtra).forEach(s => {
+        ctx.globalAlpha = alpha * Math.max(starlight, .6) * (.5 + .5 * Math.sin(state.t * 2 + s.t));
+        drawPixel('#fff3d0', s.x, s.y);
+      });
+      ctx.globalAlpha = alpha;
+    }
     drawTiled(world.sky, 0, 0);
     stars.forEach(s => {
       ctx.globalAlpha = alpha * starlight * (.5 + .5 * Math.sin(state.t * 2 + s.t));
@@ -620,7 +641,6 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
   const suitFor = score => SUITS.filter(s => score % SUIT_ROUND >= s.from).pop();
   const hasSword = score => score >= LEVEL2_FROM;
   // Auf Handys heißt es "Tippen" statt "Leertaste"
-  const IS_TOUCH = window.matchMedia('(pointer: coarse)').matches;
   const PRESS_WORD = IS_TOUCH ? 'Tippen' : 'Leertaste';
   const isMaster = score => score >= NIGHT_FROM;
 
@@ -1133,6 +1153,7 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
   }
 
   function press() {
+    if (intro > 0) { intro = 0; return; }        // Startbildschirm überspringen
     if (state.paused) { setPaused(false); return; }
     sound.unlock();
     if (state.mode === 'ready') { state.mode = 'run'; sound.startMusic(); showIcons(); }
@@ -1920,15 +1941,43 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
   window.addEventListener('orientationchange', () => setTimeout(updateInsets, 300));
   updateInsets();
 
-  // Pixel-Schrift, 3 × 5 Kästchen je Zeichen
+  // Pixel-Schrift, 5 × 7 Kästchen je Zeichen (I und - schmaler)
   const PIXEL_FONT = {
-    S: ['ooo', 'o..', 'ooo', '..o', 'ooo'], C: ['ooo', 'o..', 'o..', 'o..', 'ooo'], O: ['ooo', 'o.o', 'o.o', 'o.o', 'ooo'],
-    R: ['oo.', 'o.o', 'oo.', 'o.o', 'o.o'], E: ['ooo', 'o..', 'oo.', 'o..', 'ooo'],
-    0: ['ooo', 'o.o', 'o.o', 'o.o', 'ooo'], 1: ['.o.', 'oo.', '.o.', '.o.', 'ooo'], 2: ['ooo', '..o', 'ooo', 'o..', 'ooo'],
-    3: ['ooo', '..o', '.oo', '..o', 'ooo'], 4: ['o.o', 'o.o', 'ooo', '..o', '..o'], 5: ['ooo', 'o..', 'ooo', '..o', 'ooo'],
-    6: ['ooo', 'o..', 'ooo', 'o.o', 'ooo'], 7: ['ooo', '..o', '..o', '.o.', '.o.'], 8: ['ooo', 'o.o', 'ooo', 'o.o', 'ooo'],
-    9: ['ooo', 'o.o', 'ooo', '..o', 'ooo'], ' ': ['..', '..', '..', '..', '..'],
+    A: ['.ooo.', 'o...o', 'o...o', 'ooooo', 'o...o', 'o...o', 'o...o'],
+    B: ['oooo.', 'o...o', 'o...o', 'oooo.', 'o...o', 'o...o', 'oooo.'],
+    C: ['.ooo.', 'o...o', 'o....', 'o....', 'o....', 'o...o', '.ooo.'],
+    D: ['oooo.', 'o...o', 'o...o', 'o...o', 'o...o', 'o...o', 'oooo.'],
+    E: ['ooooo', 'o....', 'o....', 'oooo.', 'o....', 'o....', 'ooooo'],
+    G: ['.ooo.', 'o...o', 'o....', 'o.ooo', 'o...o', 'o...o', '.ooo.'],
+    I: ['ooo', '.o.', '.o.', '.o.', '.o.', '.o.', 'ooo'],
+    J: ['..ooo', '...o.', '...o.', '...o.', 'o..o.', 'o..o.', '.oo..'],
+    L: ['o....', 'o....', 'o....', 'o....', 'o....', 'o....', 'ooooo'],
+    M: ['o...o', 'oo.oo', 'o.o.o', 'o.o.o', 'o...o', 'o...o', 'o...o'],
+    N: ['o...o', 'oo..o', 'o.o.o', 'o..oo', 'o...o', 'o...o', 'o...o'],
+    O: ['.ooo.', 'o...o', 'o...o', 'o...o', 'o...o', 'o...o', '.ooo.'],
+    P: ['oooo.', 'o...o', 'o...o', 'oooo.', 'o....', 'o....', 'o....'],
+    R: ['oooo.', 'o...o', 'o...o', 'oooo.', 'o.o..', 'o..o.', 'o...o'],
+    S: ['.oooo', 'o....', 'o....', '.ooo.', '....o', '....o', 'oooo.'],
+    T: ['ooooo', '..o..', '..o..', '..o..', '..o..', '..o..', '..o..'],
+    U: ['o...o', 'o...o', 'o...o', 'o...o', 'o...o', 'o...o', '.ooo.'],
+    Y: ['o...o', 'o...o', '.o.o.', '..o..', '..o..', '..o..', '..o..'],
+    Z: ['ooooo', '....o', '...o.', '..o..', '.o...', 'o....', 'ooooo'],
+    Ö: ['o...o', '.....', '.ooo.', 'o...o', 'o...o', 'o...o', '.ooo.'],
+    '-': ['....', '....', '....', 'oooo', '....', '....', '....'],
+    '&': ['.oo..', 'o..o.', 'o.o..', '.o...', 'o.o.o', 'o..o.', '.oo.o'],
+    0: ['.ooo.', 'o...o', 'o..oo', 'o.o.o', 'oo..o', 'o...o', '.ooo.'],
+    1: ['..o..', '.oo..', '..o..', '..o..', '..o..', '..o..', '.ooo.'],
+    2: ['.ooo.', 'o...o', '....o', '...o.', '..o..', '.o...', 'ooooo'],
+    3: ['ooooo', '...o.', '..o..', '...o.', '....o', 'o...o', '.ooo.'],
+    4: ['...o.', '..oo.', '.o.o.', 'o..o.', 'ooooo', '...o.', '...o.'],
+    5: ['ooooo', 'o....', 'oooo.', '....o', '....o', 'o...o', '.ooo.'],
+    6: ['..oo.', '.o...', 'o....', 'oooo.', 'o...o', 'o...o', '.ooo.'],
+    7: ['ooooo', '....o', '...o.', '..o..', '.o...', '.o...', '.o...'],
+    8: ['.ooo.', 'o...o', 'o...o', '.ooo.', 'o...o', 'o...o', '.ooo.'],
+    9: ['.ooo.', 'o...o', 'o...o', '.oooo', '....o', '...o.', '.oo..'],
+    ' ': ['...', '...', '...', '...', '...', '...', '...'],
   };
+  const pixelWidth = (text, size) => [...text].reduce((w, ch) => w + ((PIXEL_FONT[ch] || PIXEL_FONT[' '])[0].length + 1) * size, -size);
   // Text in Pixel-Schrift, rechtsbündig bis right. size = Kantenlänge eines Kästchens
   function pixelText(text, right, top, size, color) {
     const glyphs = [...text].map(ch => PIXEL_FONT[ch] || PIXEL_FONT[' ']);
@@ -1943,7 +1992,7 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
   }
   // Handy: Punkte oben rechts im Bild, weil die Anzeige über dem Spielfeld fehlt
   function drawScore() {
-    pixelText(`SCORE ${state.score}`, W - 16 - insets.right, 12, 4, '#f2c230');
+    pixelText(`SCORE ${state.score}`, W - 16 - insets.right, 12, 3, '#f2c230');
   }
   // Handy: Schwert und Pfeil zeigen kurz, wo man rechts hintippt (oben Schwert, unten runter)
   const SWORD_ICON = [
@@ -1970,8 +2019,9 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
     if (left <= 0) return;
     ctx.save();
     ctx.globalAlpha = Math.min(1, left / 0.4);       // am Ende ausblenden
-    drawIcon(SWORD_ICON, W * 3 / 4, H / 4 + 10, 6);
-    drawIcon(ARROW_ICON, W * 3 / 4, H * 3 / 4 - 10, 6);
+    const vh = H + skyExtra;          // ganze Bildhöhe, die Hälften gelten für den ganzen Bildschirm
+    drawIcon(SWORD_ICON, W * 3 / 4, vh / 4 + 10 - skyExtra, 6);
+    drawIcon(ARROW_ICON, W * 3 / 4, vh * 3 / 4 - 10 - skyExtra, 6);
     ctx.restore();
   }
 
@@ -1990,24 +2040,65 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
     drawParts();
     ctx.restore();
 
+    if (state.mode === 'run') drawIcons();
+    // Anzeige ganz oben im Bild, auch über dem zusätzlichen Himmel
+    ctx.save(); ctx.translate(0, -skyExtra);
     drawLives();
     drawShieldMeter();
     if (state.mode === 'run' && state.note && state.t < state.note.until) drawTip(state.note.text);
     else if (state.mode === 'run' && state.t < state.tipUntil) drawTip(IS_TOUCH ? 'Schwert und Runter: rechts tippen' : '→ Schwert    ↓ runter vom Dach');
     if (IS_TOUCH) drawScore();
-    if (state.mode === 'run') drawIcons();
+    ctx.restore();
+    // Banner in der Mitte des ganzen Bildes
+    ctx.save(); ctx.translate(0, -skyExtra / 2);
     if (state.paused) banner('Pause', `${PRESS_WORD} = weiter`, '#f2c230');
     if (state.mode === 'ready') banner('Bereit, Ninja?', PRESS_WORD === 'Tippen' ? 'Tippen zum Starten' : 'Leertaste drücken zum Starten', '#3fbf6a');
     if (state.mode === 'over') {
       if (state.lives > 0) banner(state.overTitle, overText(), '#f2c230');
       else drawFinal();
     }
+    ctx.restore();
+  }
+
+  // ---------- Startbildschirm ----------
+  const INTRO_SECONDS = 3.2;
+  const INTRO_TITLE = 'NINJA-GOLDSPRUNG', INTRO_CREDITS = 'MADE BY NICO & MATEO GÖTZ';
+  let intro = INTRO_SECONDS;          // Sekunden, die der Startbildschirm noch zu sehen ist
+  function drawIntro() {
+    const t = INTRO_SECONDS - intro, vh = H + skyExtra;
+    drawWorld(NIGHT, 1, 1);
+    ctx.fillStyle = 'rgba(6,7,15,.45)'; ctx.fillRect(0, -skyExtra, W, vh);
+    ctx.save(); ctx.translate(0, -skyExtra / 2);
+    // Der Meister-Ninja springt im Salto von oben herein und landet in der Mitte
+    const fall = Math.min(1, t / 0.7), n = state.ninja, saved = state.score;
+    const land = 262, y = land - 330 * (1 - fall) ** 2;
+    state.score = NIGHT_FROM;            // Meister-Kostüm mit Rüstung und zwei Schwertern
+    const flip = n.flip; n.flip = fall < 1 ? -fall * Math.PI * 2 : 0;
+    ctx.save(); ctx.translate(W / 2, y); ctx.scale(2, 2); ctx.translate(-n.x, -n.y);
+    drawNinja(n);
+    ctx.restore();
+    n.flip = flip; state.score = saved;
+    // Titel erscheint Buchstabe für Buchstabe, dann der Name der Macher
+    const letters = Math.floor(Math.max(0, t - 0.6) / 0.05);
+    const title = INTRO_TITLE.slice(0, letters), size = 5, credits = 2;
+    const titleLeft = W / 2 - pixelWidth(INTRO_TITLE, size) / 2;
+    if (title) pixelText(title, titleLeft + pixelWidth(title, size), 20, size, '#f2c230');
+    if (t > 1.6) pixelText(INTRO_CREDITS, W / 2 + pixelWidth(INTRO_CREDITS, credits) / 2, 288, credits, '#f4ecd6');
+    ctx.restore();
+    // am Ende ausblenden
+    if (intro < 0.4) { ctx.fillStyle = `rgba(6,7,15,${(1 - intro / 0.4).toFixed(2)})`; ctx.fillRect(0, -skyExtra, W, vh); }
   }
 
   let last = performance.now();
   function frame(now) {
     const dt = Math.min(0.033, (now - last) / 1000);
     last = now;
+    if (intro > 0) {
+      intro -= dt;
+      drawIntro();
+      requestAnimationFrame(frame);
+      return;
+    }
     if (!state.paused) update(dt);
     const world = state.score >= LAVA_FROM ? 'lava' : isMaster(state.score) ? 'dark' : 'hero';
     sound.tick((state.speed - START_SPEED) / (MAX_SPEED - START_SPEED), world);
