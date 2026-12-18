@@ -8,7 +8,7 @@ Alles steckt in einer Datei: `ninja-sprung.html` (CSS, HTML und JavaScript, geze
 
 `ninja-sprung.html` im Browser öffnen, zum Beispiel mit `open ninja-sprung.html`. Nach einer Änderung die Seite neu laden.
 
-Steuerung: Leertaste, Pfeil hoch oder Antippen. Lange drücken springt höher, im Sprung nochmal drücken noch höher (Doppelsprung, einmal pro Sprung). Pfeil rechts schlägt ab 50 Punkten mit dem Schwert, Pfeil runter geht durchs Dach nach unten. Antippen kann nur springen. `M` oder der Knopf oben schaltet den Ton an und aus.
+Steuerung: Leertaste, Pfeil hoch oder Antippen. Lange drücken springt höher, im Sprung nochmal drücken noch höher (Doppelsprung, einmal pro Sprung). Pfeil rechts schlägt ab 50 Punkten mit dem Schwert, Pfeil runter geht durchs Dach nach unten. Auf Handys (Touch-Bildschirm) gibt es unter dem Spielfeld die Knöpfe „Runter“ und „Schwert“; das Spielfeld antippen springt. `M` oder der Knopf oben schaltet den Ton an und aus.
 
 ## Regeln für Änderungen
 
@@ -125,7 +125,14 @@ Automatische Tests gibt es nicht. Nach jeder Änderung im Browser ausprobieren:
 
 - Ob man Schlangen rechtzeitig zerhauen kann, hängt an `STRIKE_SECONDS`, `STRIKE_REACH`, `STRIKE_PAUSE` und `SNAKE_MAX`. Zurzeit klappt der Hieb, wenn man zwischen etwa 0,5 Sekunden und kurz vor der Berührung drückt, und eine Schlange ist mindestens 0,87 Sekunden zu sehen, in der Lava-Welt mindestens 0,77 Sekunden. Vorher war das Fenster nur 0,3 Sekunden lang, und wer zu früh drückte, war danach zu lange gesperrt.
 
-## Bekannte Schwachstellen
+## Handy
 
-- Der Datei fehlt `<meta name="viewport">`. Handys zeigen die Seite deshalb verkleinert in Desktop-Breite.
-- Auch `<!DOCTYPE html>` und `<meta charset="utf-8">` fehlen. Der Browser nutzt den alten Kompatibilitätsmodus und muss die Kodierung der Umlaute raten.
+- `.touch` mit `#btn-drop` und `#btn-sword` erscheint nur bei `(pointer: coarse)`, ebenso `.touch-hint` statt `.key-hint`. Vor 50 Punkten sind die Knöpfe blass (`showTouchButtons()`).
+- Nur der Finger, der gesprungen ist (`jumpPointer`), ruft beim Loslassen `release()` auf. Sonst würde ein Tipp auf „Schwert“ einen langen Sprung abkürzen.
+- `PRESS_WORD` ist auf Handys „Tippen“, sonst „Leertaste“; die Banner benutzen es.
+- Quer gehaltene Handys blenden Titel und Hinweis aus, damit Spielfeld und Knöpfe auf den Bildschirm passen.
+
+## Sicherung und Online-Version
+
+- Das Spiel liegt im privaten Repo `sgoetz/ninja-goldsprung` auf GitHub. Nach Änderungen committen und pushen.
+- GitHub Pages veröffentlicht `ninja-sprung.html` aus `main`. Die Seite ist öffentlich, auch wenn das Repo privat ist. Keine persönlichen Daten in die Spieldatei schreiben.
