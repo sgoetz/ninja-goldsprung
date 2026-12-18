@@ -159,6 +159,8 @@
   }
   /* Handy hochkant: Hinweis zum Drehen, gespielt wird quer */
   #rotate { display: none; }
+  /* misst die Aussparung für Kamera und Ränder, siehe safeInsets() */
+  #safe { position: fixed; visibility: hidden; pointer-events: none; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
   @media (pointer: coarse) and (orientation: portrait) {
     body > :not(#rotate) { display: none; }
     #rotate {
@@ -186,7 +188,7 @@
     body { padding: 0; gap: 0; background: #000; }
     h1, .hud, .hint { display: none; }
     .stage {
-      width: min(100vw - env(safe-area-inset-left) - env(safe-area-inset-right), 100dvh * 2.5);
+      width: min(100vw, 100dvh * 2.5);      /* auch unter die Kamera-Aussparung, Herzen und Score rücken dafür ein */
       max-width: none;
       border-radius: 0;
       box-shadow: none;
@@ -206,6 +208,7 @@
   }
 </style>
 
+<div id="safe"></div>
 <div id="rotate"><div class="phone"></div>Bitte Handy drehen!<small>Ninja-Goldsprung spielt man quer.</small></div>
 <h1>Ninja-<span>Goldsprung</span></h1>
 <div class="hud">
@@ -1821,7 +1824,7 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
   function drawLives() {
     for (let k = 0; k < LIVES; k++) {
       const colors = k < state.lives ? { o: '#14161f', r: '#e8201c', w: '#ffd3cf' } : { o: '#14161f', r: '#4a4660', w: '#4a4660' };
-      HEART_ART.forEach((row, y) => [...row].forEach((c, x) => { if (c !== '.') drawCell(colors[c], 12 + k * 25, 10, x, y); }));
+      HEART_ART.forEach((row, y) => [...row].forEach((c, x) => { if (c !== '.') drawCell(colors[c], insets.left + 12 + k * 25, 10, x, y); }));
     }
   }
 
@@ -1830,9 +1833,9 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
   function drawShieldMeter() {
     if (!hasSword(state.score) && !state.shield && !state.snakesCut) return;
     const colors = state.shield ? { o: '#14161f', b: '#3d8bff', w: '#cfe6ff' } : { o: '#14161f', b: '#4a4660', w: '#4a4660' };
-    SHIELD_ART.forEach((row, y) => [...row].forEach((c, x) => { if (c !== '.') drawCell(colors[c], 92, 9, x, y); }));
+    SHIELD_ART.forEach((row, y) => [...row].forEach((c, x) => { if (c !== '.') drawCell(colors[c], insets.left + 92, 9, x, y); }));
     if (state.shield) return;
-    for (let k = 0; k < SHIELD_SNAKES; k++) drawCell(k < state.snakesCut ? '#a8d829' : '#4a4660', 118 + k * 9, 16, 0, 0, 2, 2);
+    for (let k = 0; k < SHIELD_SNAKES; k++) drawCell(k < state.snakesCut ? '#a8d829' : '#4a4660', insets.left + 118 + k * 9, 16, 0, 0, 2, 2);
   }
   // Blase aus Pixeln um den Ninja, solange er ein Schild hat
   function drawShieldBubble(n) {
@@ -1900,6 +1903,23 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
     ctx.textAlign = 'center'; ctx.fillStyle = '#f2c230';
     ctx.fillText(text, W / 2, top + 26);
   }
+  // Wie weit Kamera-Aussparung und runde Ecken ins Spielfeld ragen, in Spielfeld-Punkten
+  let insets = { left: 0, right: 0 };
+  function safeInsets() {
+    const pad = getComputedStyle(document.getElementById('safe'));
+    const box = canvas.getBoundingClientRect();
+    if (!box.width) return { left: 0, right: 0 };
+    const scale = W / box.width;
+    return {
+      left: Math.max(0, parseFloat(pad.paddingLeft) - box.left) * scale,
+      right: Math.max(0, parseFloat(pad.paddingRight) - (window.innerWidth - box.right)) * scale,
+    };
+  }
+  const updateInsets = () => { insets = safeInsets(); };
+  window.addEventListener('resize', updateInsets);
+  window.addEventListener('orientationchange', () => setTimeout(updateInsets, 300));
+  updateInsets();
+
   // Pixel-Schrift, 3 × 5 Kästchen je Zeichen
   const PIXEL_FONT = {
     S: ['ooo', 'o..', 'ooo', '..o', 'ooo'], C: ['ooo', 'o..', 'o..', 'o..', 'ooo'], O: ['ooo', 'o.o', 'o.o', 'o.o', 'ooo'],
@@ -1923,7 +1943,7 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
   }
   // Handy: Punkte oben rechts im Bild, weil die Anzeige über dem Spielfeld fehlt
   function drawScore() {
-    pixelText(`SCORE ${state.score}`, W - 16, 12, 4, '#f2c230');
+    pixelText(`SCORE ${state.score}`, W - 16 - insets.right, 12, 4, '#f2c230');
   }
   // Handy: Schwert und Pfeil zeigen kurz, wo man rechts hintippt (oben Schwert, unten runter)
   const SWORD_ICON = [
