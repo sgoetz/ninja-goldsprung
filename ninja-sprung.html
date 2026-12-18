@@ -62,8 +62,11 @@
     font-size: 1.05rem;
     font-variant-numeric: tabular-nums;
   }
+  .hud > div:first-child, .hud > div:last-child { flex: 1; }
+  .hud > div:last-child { text-align: right; }
   .hud b { font-family: var(--font-display); font-weight: 400; color: var(--gold); }
-  #mute {
+  .hud-buttons { display: flex; gap: 8px; }
+  .hud-btn {
     font: inherit;
     font-size: .9rem;
     color: var(--paper);
@@ -73,7 +76,22 @@
     padding: 2px 12px;
     cursor: pointer;
   }
-  #mute:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .hud-btn:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  #fullscreen { display: none; }
+  /* Hilfe für Vollbild auf dem iPhone */
+  #ios-help {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(16,22,43,.9);
+  }
+  #ios-help[hidden] { display: none; }
+  #ios-help div { max-width: 80%; font-weight: 800; line-height: 1.5; }
+  #ios-help b { display: block; font-family: var(--font-display); font-weight: 400; color: var(--gold); font-size: 1.3rem; margin-bottom: 6px; }
+  #ios-help ol { margin: 0 0 12px; padding-left: 1.3em; }
+  #ios-help button { font: inherit; color: var(--night); background: var(--gold); border: 0; border-radius: 8px; padding: 6px 22px; }
   .stage {
     width: 100%;
     max-width: 900px;
@@ -125,6 +143,15 @@
   #name-form input:focus-visible, #name-form button:focus-visible { outline: 3px solid var(--jade); outline-offset: 2px; }
   canvas:focus-visible { outline: 3px solid var(--jade); outline-offset: 3px; }
   .hint { margin: 0; opacity: .85; text-align: center; line-height: 1.9; }
+  kbd {
+    font-family: var(--font-display);
+    font-size: .85em;
+    background: var(--paper);
+    color: var(--night);
+    padding: 2px 10px;
+    border-radius: 6px;
+    box-shadow: 0 3px 0 #b9ad8a;
+  }
   .touch-hint { display: none; }
   @media (pointer: coarse) {
     .key-hint { display: none; }
@@ -164,15 +191,18 @@
       border-radius: 0;
       box-shadow: none;
     }
-    .stage #mute {
+    .stage .hud-buttons {
       position: absolute;
       top: 1.5%;
       left: 50%;
       transform: translateX(-50%);
+    }
+    .stage .hud-btn {
       font-size: .8rem;
       padding: 1px 10px;
       background: rgba(16,22,43,.7);
     }
+    .stage #fullscreen { display: block; }
   }
 </style>
 
@@ -180,11 +210,25 @@
 <h1>Ninja-<span>Goldsprung</span></h1>
 <div class="hud">
   <div>Übersprungen: <b id="score">0</b></div>
-  <button id="mute" type="button">🔊 Ton an</button>
+  <div class="hud-buttons">
+    <button id="mute" class="hud-btn" type="button">🔊 Ton an</button>
+    <button id="pause" class="hud-btn" type="button">⏸ Pause</button>
+    <button id="fullscreen" class="hud-btn" type="button">⛶ Vollbild</button>
+  </div>
   <div>Rekord: <b id="best">0</b></div>
 </div>
 <div class="stage">
   <canvas id="game" tabindex="0" aria-label="Spielfeld"></canvas>
+  <div id="ios-help" hidden><div>
+    <b>Vollbild auf dem iPhone</b>
+    Safari kann für Spiele kein Vollbild. So geht es trotzdem:
+    <ol>
+      <li>Auf „Teilen“ tippen (Quadrat mit Pfeil, manchmal erst unter „…“).</li>
+      <li>„Zum Home-Bildschirm“ wählen.</li>
+      <li>Das Spiel vom Home-Bildschirm starten, dann ohne Browser-Leiste.</li>
+    </ol>
+    <button type="button" id="ios-help-ok">OK</button>
+  </div></div>
   <form id="name-form" hidden>
     <label for="name-input">Neuer Highscore! Dein Name:</label>
     <input id="name-input" maxlength="12" autocomplete="off" spellcheck="false">
@@ -194,7 +238,7 @@
 <p class="hint touch-hint">Tippen = springen, lange tippen = höher, nochmal tippen = noch höher!<br>
 Ab 50 Punkten: links springen, rechts oben Schwert, rechts unten runter.</p>
 <p class="hint key-hint"><kbd>Leertaste</kbd> oder <kbd>↑</kbd> springen, lange drücken = höher, nochmal drücken = noch höher!<br>
-Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vom Dach, 5 Schlangen = Schild. Ton an/aus: <kbd>M</kbd></p>
+Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vom Dach, 5 Schlangen = Schild. Ton: <kbd>M</kbd>, Pause: <kbd>P</kbd></p>
 
 <script>
 (() => {
@@ -604,7 +648,7 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
       night: 0,               // 0 = Abend, 1 = Gruselnacht
       lava: 0,                // 0 = keine Lava, 1 = Lava-Welt (liegt über der Nacht)
       braking: false,
-      tipUntil: 0,
+      tipUntil: 0, iconsUntil: 0, paused: false,
       bite: null,             // wenn der Drache zubeißt: { at, from }
       parts: [],
       shake: 0,
@@ -757,6 +801,7 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
       wake();
     }
     function wake() {
+      if (held) return;
       if (ac && ac.state !== 'running') ac.resume().catch(err => console.warn('Ton startet nicht:', err));
     }
 
@@ -1002,14 +1047,22 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
       [osc, air, wobble].forEach(node => { node.start(); node.stop(end); });
     }
 
+    // Pause: Ton anhalten, bis hold(false) kommt
+    let held = false;
+    function hold(on) {
+      held = on;
+      if (!ac) return;
+      if (on) ac.suspend().catch(err => console.warn('Ton pausiert nicht:', err));
+      else wake();
+    }
     document.addEventListener('visibilitychange', () => {
       if (!ac) return;
       if (document.hidden) ac.suspend().catch(err => console.warn('Ton pausiert nicht:', err));
-      else wake();
+      else if (!held) wake();
     });
 
     return {
-      unlock, startMusic, stopMusic, tick, toggleMute,
+      unlock, startMusic, stopMusic, tick, toggleMute, hold,
       isMuted: () => muted,
       plop, swish,
       shieldOn: () => ding([660, 880, 1320]),
@@ -1028,6 +1081,37 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
   function toggleMute() { sound.toggleMute(); showMute(); }
   showMute();
   muteEl.addEventListener('click', () => { toggleMute(); canvas.focus(); });
+
+  // Pause: Spiel und Ton halten an. Weiter mit Knopf, P, Leertaste oder Tippen
+  const pauseEl = document.getElementById('pause');
+  function setPaused(on) {
+    if (on && state.mode !== 'run') return;
+    state.paused = on;
+    sound.hold(on);
+    pauseEl.textContent = on ? '▶ Weiter' : '⏸ Pause';
+  }
+  pauseEl.addEventListener('click', () => { setPaused(!state.paused); canvas.focus(); });
+  window.addEventListener('keydown', e => {
+    if (typing(e) || e.code !== 'KeyP' || e.repeat) return;
+    setPaused(!state.paused);
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) setPaused(true); });
+
+  // Vollbild-Knopf: Android kann echtes Vollbild, das iPhone nur über den Home-Bildschirm
+  const helpEl = document.getElementById('ios-help');
+  const standalone = navigator.standalone || window.matchMedia('(display-mode: standalone)').matches;
+  const fullscreenEl = document.getElementById('fullscreen');
+  if (standalone) fullscreenEl.remove();
+  const showHelp = () => { setPaused(true); helpEl.hidden = false; };
+  fullscreenEl.addEventListener('click', () => {
+    const root = document.documentElement;
+    if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+    if (!root.requestFullscreen || !document.fullscreenEnabled) { showHelp(); return; }
+    root.requestFullscreen({ navigationUI: 'hide' })
+      .then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'))
+      .catch(err => { if (!document.fullscreenElement) showHelp(); else console.warn('Drehen nicht möglich:', err); });
+  });
+  document.getElementById('ios-help-ok').addEventListener('click', () => { helpEl.hidden = true; canvas.focus(); });
   const typing = e => e.target instanceof HTMLInputElement;
   window.addEventListener('keydown', e => {
     if (typing(e)) return;
@@ -1046,12 +1130,13 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
   }
 
   function press() {
+    if (state.paused) { setPaused(false); return; }
     sound.unlock();
-    if (state.mode === 'ready') { state.mode = 'run'; sound.startMusic(); }
+    if (state.mode === 'ready') { state.mode = 'run'; sound.startMusic(); showIcons(); }
     if (state.mode === 'over') {
       if (!state.entering && state.t - state.overAt > 0.5) {
         reset(state.lives > 0 ? nextLife() : newGame());
-        state.mode = 'run'; sound.startMusic();
+        state.mode = 'run'; sound.startMusic(); showIcons();
       }
       return;
     }
@@ -1080,14 +1165,14 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
   // Pfeil runter: durch das Dach nach unten, in der Luft schneller landen
   function drop() {
     const n = state.ninja;
-    if (state.mode !== 'run' || n.y >= GROUND) return;
+    if (state.mode !== 'run' || state.paused || n.y >= GROUND) return;
     n.dropping = true; n.onGround = false; n.pressTime = null;
     n.vy = Math.max(n.vy, DROP_SPEED);
   }
   // Pfeil rechts: Schwerthieb, sobald der Ninja ein Schwert hat
   function strike() {
     const n = state.ninja;
-    if (state.mode !== 'run' || !hasSword(state.score)) return;
+    if (state.mode !== 'run' || state.paused || !hasSword(state.score)) return;
     if (n.strikeAt !== null && state.t - n.strikeAt < STRIKE_PAUSE) return;
     n.strikeAt = state.t;
     sound.swish();
@@ -1111,7 +1196,7 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
   });
   // Handy ab 50 Punkten: linke Hälfte springt, rechts oben Schwert, rechts unten runter. Vorher springt man überall
   function touchAction(e) {
-    if (e.pointerType !== 'touch' || state.mode !== 'run' || !hasSword(state.score)) return null;
+    if (e.pointerType !== 'touch' || state.mode !== 'run' || state.paused || !hasSword(state.score)) return null;
     const box = canvas.getBoundingClientRect();
     if (e.clientX - box.left < box.width / 2) return null;
     return e.clientY - box.top < box.height / 2 ? strike : drop;
@@ -1137,7 +1222,7 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
   const endJump = e => { goFullscreen(); if (e.pointerId === jumpPointer) { jumpPointer = null; release(); } };
   window.addEventListener('pointerup', endJump);
   window.addEventListener('pointercancel', endJump);
-  if (IS_TOUCH) document.querySelector('.stage').appendChild(muteEl);   // Ton-Knopf oben in der Mitte im Bild
+  if (IS_TOUCH) document.querySelector('.stage').appendChild(document.querySelector('.hud-buttons'));   // Knöpfe oben in der Mitte im Bild
 
   function dust(x, y, count) {
     for (let i = 0; i < count; i++) {
@@ -1280,6 +1365,7 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
   function startLevel2(n) {
     state.braking = true;
     state.tipUntil = state.t + TIP_SECONDS;
+    showIcons();
     sparkleBurst(n.x, n.y + FIG_CENTER, 'rgba(242,194,48,', 50);
   }
   function nextSpeed(dt) {
@@ -1814,26 +1900,59 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
     ctx.textAlign = 'center'; ctx.fillStyle = '#f2c230';
     ctx.fillText(text, W / 2, top + 26);
   }
+  // Pixel-Schrift, 3 × 5 Kästchen je Zeichen
+  const PIXEL_FONT = {
+    S: ['ooo', 'o..', 'ooo', '..o', 'ooo'], C: ['ooo', 'o..', 'o..', 'o..', 'ooo'], O: ['ooo', 'o.o', 'o.o', 'o.o', 'ooo'],
+    R: ['oo.', 'o.o', 'oo.', 'o.o', 'o.o'], E: ['ooo', 'o..', 'oo.', 'o..', 'ooo'],
+    0: ['ooo', 'o.o', 'o.o', 'o.o', 'ooo'], 1: ['.o.', 'oo.', '.o.', '.o.', 'ooo'], 2: ['ooo', '..o', 'ooo', 'o..', 'ooo'],
+    3: ['ooo', '..o', '.oo', '..o', 'ooo'], 4: ['o.o', 'o.o', 'ooo', '..o', '..o'], 5: ['ooo', 'o..', 'ooo', '..o', 'ooo'],
+    6: ['ooo', 'o..', 'ooo', 'o.o', 'ooo'], 7: ['ooo', '..o', '..o', '.o.', '.o.'], 8: ['ooo', 'o.o', 'ooo', 'o.o', 'ooo'],
+    9: ['ooo', 'o.o', 'ooo', '..o', 'ooo'], ' ': ['..', '..', '..', '..', '..'],
+  };
+  // Text in Pixel-Schrift, rechtsbündig bis right. size = Kantenlänge eines Kästchens
+  function pixelText(text, right, top, size, color) {
+    const glyphs = [...text].map(ch => PIXEL_FONT[ch] || PIXEL_FONT[' ']);
+    const starts = glyphs.reduce((acc, g) => [...acc, acc[acc.length - 1] + g[0].length + 1], [0]);
+    const left = right - (starts[starts.length - 1] - 1) * size;
+    [['#14161f', size / 2], [color, 0]].forEach(([fill, shadow]) => {
+      ctx.fillStyle = fill;
+      glyphs.forEach((glyph, i) => glyph.forEach((row, y) => [...row].forEach((c, x) => {
+        if (c === 'o') ctx.fillRect(left + (starts[i] + x) * size + shadow, top + y * size + shadow, size, size);
+      })));
+    });
+  }
   // Handy: Punkte oben rechts im Bild, weil die Anzeige über dem Spielfeld fehlt
   function drawScore() {
-    ctx.font = '22px Bungee, Impact, sans-serif'; ctx.textAlign = 'right';
-    ctx.fillStyle = '#14161f'; ctx.fillText(`Score ${state.score}`, W - 12, 35);
-    ctx.fillStyle = '#f2c230'; ctx.fillText(`Score ${state.score}`, W - 14, 33);
+    pixelText(`SCORE ${state.score}`, W - 16, 12, 4, '#f2c230');
   }
-  // Handy: zeigt, welche Bildschirmhälfte was macht
-  function drawZones() {
-    ctx.fillStyle = 'rgba(244,236,214,.35)';
-    for (let y = 0; y < H; y += 12) ctx.fillRect(W / 2 - 2, y, 4, 6);
-    for (let x = W / 2; x < W; x += 12) ctx.fillRect(x, H / 2 - 2, 6, 4);
-    const label = (text, x, y) => {
-      ctx.font = '800 18px Nunito, system-ui, sans-serif';
-      const w = ctx.measureText(text).width + 24;
-      ctx.fillStyle = 'rgba(16,22,43,.75)'; roundRect(x - w / 2, y - 22, w, 32, 8); ctx.fill();
-      ctx.textAlign = 'center'; ctx.fillStyle = '#f4ecd6'; ctx.fillText(text, x, y);
-    };
-    label('Springen', W / 4, H - 70);
-    label('Schwert', W - 100, H / 2 - 24);
-    label('Runter', W - 100, H - 70);
+  // Handy: Schwert und Pfeil zeigen kurz, wo man rechts hintippt (oben Schwert, unten runter)
+  const SWORD_ICON = [
+    '...g...........',
+    '..ggooooooooo..',
+    'bbbgwwwwwwwwwo.',
+    'bbbgllllllllllo',
+    '..ggooooooooo..',
+    '...g...........',
+  ];
+  const ARROW_ICON = ['..ooooo..', '..oyyyo..', '..oyyyo..', 'oooyyyooo', 'oyyyyyyyo', '.oyyyyyo.', '..oyyyo..', '...oyo...', '....o....'];
+  const ICON_COLORS = { o: '#14161f', g: '#f2c230', b: '#7a4a1c', w: '#eef3f8', l: '#9aa6b8', y: '#f2c230' };
+  const ICON_SECONDS = 1.2;
+  function showIcons() { if (IS_TOUCH && hasSword(state.score)) state.iconsUntil = state.t + ICON_SECONDS; }
+  function drawIcon(art, cx, cy, size) {
+    const left = Math.round(cx - art[0].length * size / 2), top = Math.round(cy - art.length * size / 2);
+    art.forEach((row, y) => [...row].forEach((c, x) => {
+      if (c === '.') return;
+      ctx.fillStyle = ICON_COLORS[c]; ctx.fillRect(left + x * size, top + y * size, size, size);
+    }));
+  }
+  function drawIcons() {
+    const left = state.iconsUntil - state.t;
+    if (left <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, left / 0.4);       // am Ende ausblenden
+    drawIcon(SWORD_ICON, W * 3 / 4, H / 4 + 10, 6);
+    drawIcon(ARROW_ICON, W * 3 / 4, H * 3 / 4 - 10, 6);
+    ctx.restore();
   }
 
   function draw() {
@@ -1856,8 +1975,8 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
     if (state.mode === 'run' && state.note && state.t < state.note.until) drawTip(state.note.text);
     else if (state.mode === 'run' && state.t < state.tipUntil) drawTip(IS_TOUCH ? 'Schwert und Runter: rechts tippen' : '→ Schwert    ↓ runter vom Dach');
     if (IS_TOUCH) drawScore();
-    const showZones = state.mode === 'ready' || (state.mode === 'run' && state.t < state.tipUntil);
-    if (IS_TOUCH && showZones && hasSword(state.score)) drawZones();
+    if (state.mode === 'run') drawIcons();
+    if (state.paused) banner('Pause', `${PRESS_WORD} = weiter`, '#f2c230');
     if (state.mode === 'ready') banner('Bereit, Ninja?', PRESS_WORD === 'Tippen' ? 'Tippen zum Starten' : 'Leertaste drücken zum Starten', '#3fbf6a');
     if (state.mode === 'over') {
       if (state.lives > 0) banner(state.overTitle, overText(), '#f2c230');
@@ -1869,7 +1988,7 @@ Du hast 3 Leben. Ab 50 Punkten: <kbd>→</kbd> Schwert, <kbd>↓</kbd> runter vo
   function frame(now) {
     const dt = Math.min(0.033, (now - last) / 1000);
     last = now;
-    update(dt);
+    if (!state.paused) update(dt);
     const world = state.score >= LAVA_FROM ? 'lava' : isMaster(state.score) ? 'dark' : 'hero';
     sound.tick((state.speed - START_SPEED) / (MAX_SPEED - START_SPEED), world);
     draw();

@@ -128,11 +128,15 @@ Automatische Tests gibt es nicht. Nach jeder Änderung im Browser ausprobieren:
 ## Handy
 
 - `IS_TOUCH` (Touch-Bildschirm) schaltet die Handy-Bedienung ein. Gespielt wird quer: Hochkant zeigt `#rotate` nur „Bitte Handy drehen!“.
-- Quer füllt das Spielfeld den Bildschirm, Titel, Anzeige und Hinweis sind weg. `goFullscreen()` holt beim Start einer Runde den echten Vollbildmodus, wo der Browser es kann (Android). Auf dem iPhone geht das nur, wenn man die Seite zum Home-Bildschirm hinzufügt.
-- `drawScore()` zeigt „Score“ oben rechts im Bild, der Ton-Knopf `#mute` wird in die Mitte oben ins Spielfeld verschoben. `drawTip()` rückt deshalb auf dem Handy etwas nach unten.
-- Ab 50 Punkten teilt `touchAction()` den Bildschirm: linke Hälfte springt, rechts oben Schwert, rechts unten runter. Vorher springt man überall. `drawZones()` zeigt die Felder auf dem Startbild und beim Erreichen von 50 Punkten.
+- Quer füllt das Spielfeld den Bildschirm, Titel, Anzeige und Hinweis sind weg. `goFullscreen()` holt beim Start einer Runde den echten Vollbildmodus, wo der Browser es kann (Android). Der Knopf `#fullscreen` macht dasselbe. Safari auf dem iPhone kann für Webseiten kein Vollbild; dort zeigt der Knopf `#ios-help`, wie man das Spiel zum Home-Bildschirm hinzufügt. Von dort startet es ohne Browser-Leiste, und der Knopf verschwindet (`standalone`).
+- `drawScore()` zeigt „SCORE“ oben rechts im Bild in Pixel-Schrift (`pixelText()`, `PIXEL_FONT`; neue Zeichen dort ergänzen). Die Knöpfe `.hud-buttons` (Ton, Pause, Vollbild) werden in die Mitte oben ins Spielfeld verschoben. `drawTip()` rückt deshalb auf dem Handy etwas nach unten.
+- Ab 50 Punkten teilt `touchAction()` den Bildschirm: linke Hälfte springt, rechts oben Schwert, rechts unten runter. Vorher springt man überall. `showIcons()` blendet beim Start einer Runde und beim Erreichen von 50 Punkten für `ICON_SECONDS` ein Pixel-Schwert (`SWORD_ICON`) rechts oben und einen Pfeil (`ARROW_ICON`) rechts unten ein.
 - Nur der Finger, der gesprungen ist (`jumpPointer`), ruft beim Loslassen `release()` auf. Sonst würde ein Tipp auf Schwert einen langen Sprung abkürzen.
 - `PRESS_WORD` ist auf Handys „Tippen“, sonst „Leertaste“; die Banner benutzen es.
+
+## Pause
+
+- `#pause`, die Taste `P` oder das Verlassen des Tabs halten das Spiel an (`setPaused()`, `state.paused`). `frame()` ruft dann `update()` nicht auf, `sound.hold()` hält den Ton an. Leertaste, Tippen oder der Knopf machen weiter; dieser Druck springt nicht.
 
 ## Sicherung und Online-Version
 
