@@ -8,7 +8,7 @@ Alles steckt in einer Datei: `ninja-sprung.html` (CSS, HTML und JavaScript, geze
 
 `ninja-sprung.html` im Browser öffnen, zum Beispiel mit `open ninja-sprung.html`. Nach einer Änderung die Seite neu laden.
 
-Steuerung: Leertaste, Pfeil hoch oder Antippen. Lange drücken springt höher, im Sprung nochmal drücken noch höher (Doppelsprung, einmal pro Sprung). Pfeil rechts schlägt ab 50 Punkten mit dem Schwert, Pfeil runter geht durchs Dach nach unten. Auf Handys (Touch-Bildschirm) gibt es unter dem Spielfeld die Knöpfe „Runter“ und „Schwert“; das Spielfeld antippen springt. `M` oder der Knopf oben schaltet den Ton an und aus.
+Steuerung: Leertaste, Pfeil hoch oder Antippen. Lange drücken springt höher, im Sprung nochmal drücken noch höher (Doppelsprung, einmal pro Sprung). Pfeil rechts schlägt ab 50 Punkten mit dem Schwert, Pfeil runter geht durchs Dach nach unten. Auf Handys spielt man quer im Vollbild: links tippen springt, ab 50 Punkten rechts oben Schwert und rechts unten runter. `M` oder der Knopf oben schaltet den Ton an und aus.
 
 ## Regeln für Änderungen
 
@@ -127,10 +127,12 @@ Automatische Tests gibt es nicht. Nach jeder Änderung im Browser ausprobieren:
 
 ## Handy
 
-- `.touch` mit `#btn-drop` und `#btn-sword` erscheint nur bei `(pointer: coarse)`, ebenso `.touch-hint` statt `.key-hint`. Vor 50 Punkten sind die Knöpfe blass (`showTouchButtons()`).
-- Nur der Finger, der gesprungen ist (`jumpPointer`), ruft beim Loslassen `release()` auf. Sonst würde ein Tipp auf „Schwert“ einen langen Sprung abkürzen.
+- `IS_TOUCH` (Touch-Bildschirm) schaltet die Handy-Bedienung ein. Gespielt wird quer: Hochkant zeigt `#rotate` nur „Bitte Handy drehen!“.
+- Quer füllt das Spielfeld den Bildschirm, Titel, Anzeige und Hinweis sind weg. `goFullscreen()` holt beim Start einer Runde den echten Vollbildmodus, wo der Browser es kann (Android). Auf dem iPhone geht das nur, wenn man die Seite zum Home-Bildschirm hinzufügt.
+- `drawScore()` zeigt „Score“ oben rechts im Bild, der Ton-Knopf `#mute` wird in die Mitte oben ins Spielfeld verschoben. `drawTip()` rückt deshalb auf dem Handy etwas nach unten.
+- Ab 50 Punkten teilt `touchAction()` den Bildschirm: linke Hälfte springt, rechts oben Schwert, rechts unten runter. Vorher springt man überall. `drawZones()` zeigt die Felder auf dem Startbild und beim Erreichen von 50 Punkten.
+- Nur der Finger, der gesprungen ist (`jumpPointer`), ruft beim Loslassen `release()` auf. Sonst würde ein Tipp auf Schwert einen langen Sprung abkürzen.
 - `PRESS_WORD` ist auf Handys „Tippen“, sonst „Leertaste“; die Banner benutzen es.
-- Auf dem Handy spielt man quer. Hochkant zeigt `#rotate` nur „Bitte Handy drehen!“. Quer gehaltene Handys blenden Titel und Hinweis aus, damit Spielfeld und Knöpfe auf den Bildschirm passen.
 
 ## Sicherung und Online-Version
 
