@@ -130,9 +130,9 @@ Automatische Tests gibt es nicht. Nach jeder Änderung im Browser ausprobieren:
 - `.touch` mit `#btn-drop` und `#btn-sword` erscheint nur bei `(pointer: coarse)`, ebenso `.touch-hint` statt `.key-hint`. Vor 50 Punkten sind die Knöpfe blass (`showTouchButtons()`).
 - Nur der Finger, der gesprungen ist (`jumpPointer`), ruft beim Loslassen `release()` auf. Sonst würde ein Tipp auf „Schwert“ einen langen Sprung abkürzen.
 - `PRESS_WORD` ist auf Handys „Tippen“, sonst „Leertaste“; die Banner benutzen es.
-- Quer gehaltene Handys blenden Titel und Hinweis aus, damit Spielfeld und Knöpfe auf den Bildschirm passen.
+- Auf dem Handy spielt man quer. Hochkant zeigt `#rotate` nur „Bitte Handy drehen!“. Quer gehaltene Handys blenden Titel und Hinweis aus, damit Spielfeld und Knöpfe auf den Bildschirm passen.
 
 ## Sicherung und Online-Version
 
 - Das Spiel liegt im privaten Repo `sgoetz/ninja-goldsprung` auf GitHub. Nach Änderungen committen und pushen.
-- GitHub Pages veröffentlicht `ninja-sprung.html` aus `main`. Die Seite ist öffentlich, auch wenn das Repo privat ist. Keine persönlichen Daten in die Spieldatei schreiben.
+- Zum Spielen online gibt es das öffentliche Repo `sgoetz/ninja-goldsprung-spiel`. Es enthält nur eine Kopie von `ninja-sprung.html` als `index.html`, und GitHub Pages zeigt sie unter https://sgoetz.github.io/ninja-goldsprung-spiel/. Nach einer Änderung die Datei dorthin kopieren, committen und pushen. Keine persönlichen Daten in die Spieldatei schreiben, sie ist öffentlich.

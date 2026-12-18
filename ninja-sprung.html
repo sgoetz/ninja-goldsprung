@@ -145,6 +145,30 @@
     .key-hint { display: none; }
     .touch-hint { display: block; }
   }
+  /* Handy hochkant: Hinweis zum Drehen, gespielt wird quer */
+  #rotate { display: none; }
+  @media (pointer: coarse) and (orientation: portrait) {
+    body > :not(#rotate) { display: none; }
+    #rotate {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+      text-align: center;
+      font-family: var(--font-display);
+      font-size: 1.4rem;
+      color: var(--gold);
+    }
+    #rotate small { font-family: var(--font-body); font-size: 1rem; color: var(--paper); font-weight: 800; }
+    #rotate .phone {
+      width: 60px; height: 100px;
+      border: 6px solid var(--jade);
+      border-radius: 12px;
+      animation: turn 2s ease-in-out infinite;
+    }
+  }
+  @keyframes turn { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
+  @media (prefers-reduced-motion: reduce) { #rotate .phone { animation: none; transform: rotate(-90deg); } }
   /* Handy quer: Titel und Hinweis weg, Spielfeld so groß, dass alles auf den Bildschirm passt */
   @media (max-height: 500px) and (orientation: landscape) {
     h1, .hint { display: none; }
@@ -163,6 +187,7 @@
   }
 </style>
 
+<div id="rotate"><div class="phone"></div>Bitte Handy drehen!<small>Ninja-Goldsprung spielt man quer.</small></div>
 <h1>Ninja-<span>Goldsprung</span></h1>
 <div class="hud">
   <div>Übersprungen: <b id="score">0</b></div>
